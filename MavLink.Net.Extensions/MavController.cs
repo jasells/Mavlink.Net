@@ -48,6 +48,7 @@ namespace MAVLink.Extensions
         protected MavLinkManager myLinkMan;
         protected ManualResetEvent sendBlocker;
         protected AutoResetEvent missionAckAre;
+        protected System.IO.Stream myWriteStream;
 
         /// <summary>
         /// these values may be changed to vars instead of constants to allow different child class impls.
@@ -107,8 +108,11 @@ namespace MAVLink.Extensions
         /// <param name="linkManager"></param>
         /// <param name="SystemID"></param>
         /// <param name="ComponentID"></param>
-        public MavController(MavLinkManager linkManager, byte SystemID, byte ComponentID)
+        public MavController(System.IO.Stream writeStream, MavLinkManager linkManager, byte SystemID, byte ComponentID)
         {
+            //create a synchronized stream to make sure we 
+            myWriteStream = System.IO.Stream.Synchronized(writeStream);
+
             runUpdateThread = HasCtl = false;////by default, we don't have control
             sendBlocker = new ManualResetEvent(true);
 
@@ -290,7 +294,7 @@ namespace MAVLink.Extensions
             cmd.target_component = rcSetVals.target_component;
             cmd.target_system = rcSetVals.target_system;
 
-            myLinkMan.SendMsg<mavlink_command_long_t>(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         /// <summary>
@@ -359,7 +363,7 @@ namespace MAVLink.Extensions
             cmd.target_system = rcSetVals.target_system;//get the system ID to shutdown
 
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         #region start TM stream
@@ -405,9 +409,9 @@ namespace MAVLink.Extensions
 
             //**TODO: can we use a task here? or should we look @ making a send queue?
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_request_data_stream_t>(MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
-        }
+                myLinkMan.SendMsg<mavlink_request_data_stream_t>(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
 
+        }
         #endregion 
 
         #region send loiter WP
@@ -474,7 +478,7 @@ namespace MAVLink.Extensions
 
             //set a Guided waypoint
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
         }
 
         virtual public bool UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
@@ -518,7 +522,7 @@ namespace MAVLink.Extensions
 
             //set a Guided waypoint
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
             //wait for ack....
             missionAckAre.WaitOne(4000);//timeout after 4 sec.
@@ -537,7 +541,7 @@ namespace MAVLink.Extensions
             cmd.target_system = SystemID;
 
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_count_t>(MAVLINK_MSG_ID.MISSION_COUNT, cmd);
+                myLinkMan.SendMsg<mavlink_mission_count_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_COUNT, cmd);
         }
 
         /// <summary>
@@ -550,7 +554,7 @@ namespace MAVLink.Extensions
             req.target_component = ComponetID;
             req.type = (byte)MAV_MISSION_RESULT.ENUM_END;//tell the AV that this is end of waypoints
 
-            lock (myLinkMan) myLinkMan.SendMsg<mavlink_mission_ack_t>(MAVLINK_MSG_ID.MISSION_ACK, req);
+            lock (myLinkMan) myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
 
             return true;
         }
@@ -576,7 +580,7 @@ namespace MAVLink.Extensions
 
             lock (myLinkMan)
             {
-                myLinkMan.SendMsg<mavlink_mission_clear_all_t>(MAVLINK_MSG_ID.MISSION_CLEAR_ALL, cmd, 2);
+                myLinkMan.SendMsg<mavlink_mission_clear_all_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_CLEAR_ALL, cmd, 2);
             }
         }
 
@@ -592,7 +596,7 @@ namespace MAVLink.Extensions
             cmd.target_system = rcSetVals.target_system;
 
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
 
             Armed = true;
         }
@@ -609,7 +613,7 @@ namespace MAVLink.Extensions
             cmd.target_system = rcSetVals.target_system;
 
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_set_mode_t>(MAVLINK_MSG_ID.SET_MODE, cmd);
+                myLinkMan.SendMsg<mavlink_set_mode_t>(myWriteStream, MAVLINK_MSG_ID.SET_MODE, cmd);
         }
 
         /// <summary>
@@ -630,7 +634,7 @@ namespace MAVLink.Extensions
             cmd.param1 = BitConverter.GetBytes(true)[0];
 
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         private void ThreadRunner()
@@ -650,13 +654,13 @@ namespace MAVLink.Extensions
 
                     //send the msgs, then wait.
                     lock (myLinkMan)
-                        myLinkMan.SendMsg<mavlink_rc_channels_override_t>(MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
+                        myLinkMan.SendMsg<mavlink_rc_channels_override_t>(myWriteStream, MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
                                                                             sendVals);//, 2, sleepTime);
 
                     if (sw.ElapsedMilliseconds > 1000 - sleepTime)
                     {
                         lock (myLinkMan)
-                            myLinkMan.SendMsg<mavlink_heartbeat_t>(MAVLINK_MSG_ID.HEARTBEAT, hb);
+                            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);
 
                         sw.Reset();
                     }

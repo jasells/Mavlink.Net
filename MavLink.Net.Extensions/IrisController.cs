@@ -50,8 +50,8 @@ namespace MAVLink.Extensions
         public delegate void ArmedStatusChangedHandler(bool armed);
         public event ArmedStatusChangedHandler ArmedStatusChanged;
 
-        public IrisController(MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
-            : base(myLinkMan, SystemID, ComponentID)
+        public IrisController(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
+            : base(writeStream, myLinkMan, SystemID, ComponentID)
         {
             //set the RC defaults here...
             Roll = (RawMax - RawMin) / 2;
@@ -324,7 +324,7 @@ namespace MAVLink.Extensions
 
             //set a Guided waypoint
             lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
             //wait for ack....
             //missionAckAre.WaitOne(4000);//timeout after 4 sec.
