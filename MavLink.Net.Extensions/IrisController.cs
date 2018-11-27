@@ -318,11 +318,7 @@ namespace MAVLink.Extensions
             //accepted = false;
 
             //set a Guided waypoint
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
-
-            //wait for ack....
-            //missionAckAre.WaitOne(4000);//timeout after 4 sec.
+            myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
             //must just assume that it was accepted.
             return true;
@@ -333,13 +329,18 @@ namespace MAVLink.Extensions
         /// </summary>
         public override bool EndMissionWaypoints()
         {
+            //**TODO: need an async version of this method
+            // currently, we are only calling this from a task, so it is not blocking UX...
+            // but it is public.
+
             accepted = false;
             //watch for flightplan rx msg (StatusTxt?)
             myLinkMan.StatusTextRx += FlightPlanStatusTextRx;
 
             base.EndMissionWaypoints();
-
             missionAckAre.WaitOne(4000);//wait for ack
+
+            myLinkMan.StatusTextRx -= FlightPlanStatusTextRx;
 
             return accepted;
         }
@@ -353,6 +354,7 @@ namespace MAVLink.Extensions
             if (((StatusTextEventArgs)msg).StatusTxt == "flight plan received")
             {
                 accepted = true;
+                missionAckAre.Set();
             }
 
             myLinkMan.StatusTextRx -= FlightPlanStatusTextRx;
@@ -417,7 +419,6 @@ namespace MAVLink.Extensions
                                         10);
             });
 
-            //System.Threading.Thread.Sleep(100);
             await Task.Delay(100).ContinueWith(t => EndMissionWaypoints());
         }
     }

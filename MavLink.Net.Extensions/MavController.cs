@@ -116,7 +116,10 @@ namespace MAVLink.Extensions
             runUpdateThread = HasCtl = false;////by default, we don't have control
 
             // init the timer, but not active
+            // **TODO: may need to convert to a long-running thread?  use autoreset event for timer?
             sendRcTimer = new Timer(new TimerCallback(RcTimerTick), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+
+            // init the HB right away
             hbTimer = new Timer(new TimerCallback(HbTimerTick), null, 1, 1);
 
             rcSetVals = new mavlink_rc_channels_override_t();
@@ -344,8 +347,7 @@ namespace MAVLink.Extensions
             cmd.param1 = (float)RebootShutdown.Reboot;
             cmd.target_system = rcSetVals.target_system;//get the system ID to shutdown
 
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         #region start TM stream
@@ -390,9 +392,7 @@ namespace MAVLink.Extensions
             req.req_stream_id = (byte)id; // id
 
             //**TODO: can we use a task here? or should we look @ making a send queue?
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_request_data_stream_t>(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
-
+            myLinkMan.SendMsg<mavlink_request_data_stream_t>(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
         }
         #endregion 
 
@@ -406,8 +406,6 @@ namespace MAVLink.Extensions
         //System.Diagnostics.Stopwatch mySW;
         void RcTimerTick(object state)
         {
-            //sendBlocker.Set();//signal sender to send
-
             // call send uplink cmd method
             if (TakeControlCalled) SendRcCmd();
         }
@@ -467,8 +465,7 @@ namespace MAVLink.Extensions
             SetMode(ArduModes.Guided);
 
             //set a Guided waypoint
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+            myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
         }
 
         virtual public bool UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
@@ -511,8 +508,7 @@ namespace MAVLink.Extensions
             accepted = false;
 
             //set a Guided waypoint
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+            myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
             //wait for ack....
             missionAckAre.WaitOne(4000);//timeout after 4 sec.
@@ -530,8 +526,7 @@ namespace MAVLink.Extensions
             cmd.target_component = ComponetID;
             cmd.target_system = SystemID;
 
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_mission_count_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_COUNT, cmd);
+            myLinkMan.SendMsg<mavlink_mission_count_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_COUNT, cmd);
         }
 
         /// <summary>
@@ -544,7 +539,7 @@ namespace MAVLink.Extensions
             req.target_component = ComponetID;
             req.type = (byte)MAV_MISSION_RESULT.ENUM_END;//tell the AV that this is end of waypoints
 
-            lock (myLinkMan) myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
+            myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
 
             return true;
         }
@@ -568,10 +563,7 @@ namespace MAVLink.Extensions
             cmd.target_component = ComponetID;
             cmd.target_system = SystemID;
 
-            lock (myLinkMan)
-            {
-                myLinkMan.SendMsg<mavlink_mission_clear_all_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_CLEAR_ALL, cmd, 2);
-            }
+            myLinkMan.SendMsg<mavlink_mission_clear_all_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_CLEAR_ALL, cmd, 2);
         }
 
         /// <summary>
@@ -585,8 +577,8 @@ namespace MAVLink.Extensions
             cmd.target_component = 250;//??
             cmd.target_system = rcSetVals.target_system;
 
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+
+            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
 
             Armed = true;
         }
@@ -602,8 +594,8 @@ namespace MAVLink.Extensions
             cmd.custom_mode = (byte)mode;
             cmd.target_system = rcSetVals.target_system;
 
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_set_mode_t>(myWriteStream, MAVLINK_MSG_ID.SET_MODE, cmd);
+
+            myLinkMan.SendMsg<mavlink_set_mode_t>(myWriteStream, MAVLINK_MSG_ID.SET_MODE, cmd);
         }
 
         /// <summary>
@@ -623,36 +615,22 @@ namespace MAVLink.Extensions
             cmd.command = (ushort)MAV_CMD.DO_SET_HOME;
             cmd.param1 = BitConverter.GetBytes(true)[0];
 
-            lock (myLinkMan)
-                myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         private void SendRcCmd()
         {
-            //System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
-            //sw.Start();
             mavlink_rc_channels_override_t sendVals;
 
             try
             {
-                //while (runUpdateThread)
-                //{
                 HasCtl = true;//signal the thread is running
 
                 lock (this)
                     sendVals = rcSetVals;//get a copy to send
 
-                //send the msgs, then wait.
-                //lock (myLinkMan)
                 myLinkMan.SendMsg<mavlink_rc_channels_override_t>(myWriteStream, MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
-                                                                        sendVals);//, 2, sleepTime);
-
-                //Thread.Sleep(sleepTime);
-
-                //HasCtl = false;//signal the thread is entering wait...
-                //sendBlocker.WaitOne();//allow the TX thread to be "suspended"
-                //sendBlocker.Reset();
-                //}
+                                                                        sendVals);
             }
             catch (Exception e)
             {
@@ -662,7 +640,6 @@ namespace MAVLink.Extensions
             }
             finally
             {
-                //sw.Stop();
                 //HasCtl = false;
 #if DEBUG
                 //System.Diagnostics.Debug.WriteLine("exiting thread: " + "...unknownThread.CurrentThread.Name);
