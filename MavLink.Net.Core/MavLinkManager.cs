@@ -27,7 +27,7 @@ namespace MAVLink
         {
             get
             {
-                if (socket_client == null)
+                if (myReadStream == null)
                     return false;
                 else
                     return true;
@@ -357,24 +357,24 @@ namespace MAVLink
         private Dictionary<byte, MavLinkStructFactory > MessageFactories;
 
         //private System.IO.Ports.SerialPort myPort;
-        private Sockets.Plugin.TcpSocketClient socket_client;
+        private System.IO.Stream myReadStream;
 
         //private Thread myReadThread;
         private Task myReadTask;
         #endregion
 
 
-        private Task SetupSocketConnection(string server_address, int port)
-        {
-            return Task.Run(async () =>
-            {
-                socket_client = new Sockets.Plugin.TcpSocketClient();
-                await socket_client.ConnectAsync(server_address, 11000);
-                //await socket_client.ConnectAsync("192.168.137.92", 11000));
+        //private Task SetupSocketConnection(string server_address, int port)
+        //{
+        //    return Task.Run(async () =>
+        //    {
+        //        myReadStream = new Sockets.Plugin.TcpSocketClient();
+        //        await myReadStream.ConnectAsync(server_address, 11000);
+        //        //await socket_client.ConnectAsync("192.168.137.92", 11000));
 
-                StartAsyncRead();
-            });
-        }
+        //        StartAsyncRead();
+        //    });
+        //}
 
         #region life cycle methods
         /// <summary>
@@ -383,7 +383,7 @@ namespace MAVLink
         /// <param name="srcePort"></param>
         public MavLinkManager(string server_address = "192.0.0.1", int port = 11000)
         {
-            SetupSocketConnection(server_address, port);
+            //SetupSocketConnection(server_address, port);
 
             MessageFactories = new Dictionary<byte, MavLinkStructFactory>();
         }
@@ -425,7 +425,7 @@ namespace MAVLink
                 //if called from Finalizer(GC), not safe to make calls to other managed types, so
                 // just release the refs so GC can clean them up sooner (maybe).
                 //myPort = null;
-                socket_client = null;
+                myReadStream = null;
 
                 //myReadThread = null;
                 myReadTask = null;
@@ -659,7 +659,7 @@ namespace MAVLink
         {
             StopAsyncRead();
             //myPort.Close();
-            socket_client.Dispose();
+            myReadStream.Dispose();
         }
 
         /// <summary>
@@ -670,14 +670,14 @@ namespace MAVLink
         {
             //get { return myPort.ReadTimeout; }
             //set { myPort.ReadTimeout = value; }
-            get { return socket_client.ReadStream.ReadTimeout; }
-            set { socket_client.ReadStream.ReadTimeout = value; }
+            get { return myReadStream.ReadTimeout; }
+            set { myReadStream.ReadTimeout = value; }
         }
 
         /// <summary>
         /// Reads from the port asyncronously.
         /// </summary>
-        public void StartAsyncRead()
+        public void StartAsyncRead(System.IO.Stream telemetryStream)
         {
             //re-create the Rx thread;
             ReadThreadFactory();
@@ -757,7 +757,7 @@ namespace MAVLink
             //socket_client.ReadStream.Flush();
 
             //while (runRxT && myPort.IsOpen)
-            while(runRxT && socket_client!=null)
+            while(runRxT && myReadStream!=null)
             {
                 try
                 {
@@ -897,9 +897,9 @@ namespace MAVLink
             //    myPort.Close();
             //    myPort.Open();
             //}
-            lock(socket_client)
+            lock(myReadStream)
             {
-                socket_client.ReadStream.Flush();
+                myReadStream.Flush();
                 //socket_client.WriteStream.Flush();
             }
         }
@@ -925,8 +925,8 @@ namespace MAVLink
                 {
                     //lock (myPort)
                     //    numBytes += myPort.BaseStream.Read(packetBuff, i, bytesToRead);
-                    lock (socket_client)
-                        numBytes += socket_client.ReadStream.Read(packetBuff, i, bytesToRead);
+                    lock (myReadStream)
+                        numBytes += myReadStream.Read(packetBuff, i, bytesToRead);
 
                     i = startIndex + numBytes;
                     bytesToRead = dataLength - numBytes;
@@ -956,14 +956,14 @@ namespace MAVLink
             //    Task.Delay(1);
             //}
 
-            lock (socket_client)
+            lock (myReadStream)
             {
                 //peak = myPort.BaseStream.ReadByte();//read the first byte
                 //peak = socket_client.ReadStream.ReadByte();
 
                 var b = new byte[1];
 
-                int readCount = socket_client.ReadStream.Read(b, 0, 1);
+                int readCount = myReadStream.Read(b, 0, 1);
 
 
                 peak = b[0];
@@ -1052,12 +1052,12 @@ namespace MAVLink
         /// <typeparam name="TMavStruct"></typeparam>
         /// <param name="msgId"></param>
         /// <param name="payload"></param>
-        public void SendMsg<TMavStruct>(MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20) where TMavStruct: struct
+        public void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20) where TMavStruct: struct
         {
             //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
 
             //if (!myPort.IsOpen) return;
-            if (socket_client == null) return;
+            if (myReadStream == null) return;
 
             int sleep = (int)(1000 * 1f / Hz);
 
@@ -1072,15 +1072,16 @@ namespace MAVLink
                     Task.Delay(TimeSpan.FromMilliseconds(sleep));
                 try
                 {
-                    lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
-                        //myPort.Write(packet, 0, packet.Length);
-                        socket_client.WriteStream.WriteAsync(packet, 0, packet.Length);
+                    //**TODO: fix this mess!
 
-                    if(msgId != MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE)//packet[0] != 254 && packet[1] != 18)
-                    {
-                        int x = 0;
-                        x++;
-                    }
+                    lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
+                        writeStream.WriteAsync(packet, 0, packet.Length);
+
+                    //if(msgId != MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE)//packet[0] != 254 && packet[1] != 18)
+                    //{
+                    //    int x = 0;
+                    //    x++;
+                    //}
                 }
                 catch(Exception ex)
                 {
