@@ -381,10 +381,8 @@ namespace MAVLink
         /// Need to know where the data is coming from.
         /// </summary>
         /// <param name="srcePort"></param>
-        public MavLinkManager(string server_address = "192.0.0.1", int port = 11000)
+        public MavLinkManager()//string server_address = "192.0.0.1", int port = 11000)
         {
-            //SetupSocketConnection(server_address, port);
-
             MessageFactories = new Dictionary<byte, MavLinkStructFactory>();
         }
 
@@ -679,13 +677,14 @@ namespace MAVLink
         /// </summary>
         public void StartAsyncRead(System.IO.Stream telemetryStream)
         {
+            runRxT = true;//set so thread keeps running.
+           
             //re-create the Rx thread;
             ReadThreadFactory();
 
-            runRxT = true;//set so thread keeps running.
 
             //myReadThread.Start();
-            myReadTask.Start();
+            //myReadTask.Start();
         }
 
         /// <summary>
@@ -714,14 +713,15 @@ namespace MAVLink
         /// </summary>
         private void ReadThreadFactory()
         {
-            //myReadThread = new Thread(new ThreadStart(this.RunReadThread));
-            //myReadThread.Name = "DataRxThread";
-            //myReadThread.IsBackground = true;//important to make sure the thread 
+            readThreadExited = true;
+            //default val, until the thread is started.
+                                   
+            //important to make sure the thread 
             //is cleaned up when with the owning process, in the worst case.
             //should still have a dispose method to handle clean up directly.
-            myReadTask = new Task(new Action(this.RunReadThread));
-
-            readThreadExited = true;//default val, until the thread is started.
+            //**TODO: pass cancellation token?
+            myReadTask = new Task(() => RunReadThread(), TaskCreationOptions.AttachedToParent | TaskCreationOptions.LongRunning);
+            myReadTask.Start();
         }
 
         //int oldi = 0;
@@ -766,7 +766,7 @@ namespace MAVLink
                     //while (myPort.BytesToRead == 0 && runRxT)  //times out based on myPort.ReadTimeOut
                     //while (socket_client.ReadStream.Length == 0 && runRxT)
                         //Thread.Sleep(01);// wait for some data
-                        Task.Delay(TimeSpan.FromMilliseconds(1));
+                        //Task.Delay(TimeSpan.FromMilliseconds(1));
 
                     //need a "stop trying to read timeout"....?
                     //no.  If needed, the Application/calling code can handle that,
