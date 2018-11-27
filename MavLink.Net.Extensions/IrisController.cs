@@ -77,8 +77,6 @@ namespace MAVLink.Extensions
             set
             {
                 Chan3 = (ushort)((1f + value / 100f) * RawMin);
-                if (HasCtl)
-                    sendBlocker.Set();
             }
         }
 
@@ -104,7 +102,6 @@ namespace MAVLink.Extensions
                 else
                     Chan4 = RawMax;
 
-                if (HasCtl) sendBlocker.Set();
             }
         }
 
@@ -130,7 +127,6 @@ namespace MAVLink.Extensions
                 else
                     Chan2 = RawMax;
 
-                if (HasCtl) sendBlocker.Set();
             }
         }
 
@@ -156,7 +152,6 @@ namespace MAVLink.Extensions
                 else
                     Chan1 = RawMax;
 
-                if (HasCtl) sendBlocker.Set();
             }
         }
 
@@ -168,7 +163,7 @@ namespace MAVLink.Extensions
         public RcModes RcMode
         {
             get { return (RcModes)Chan5; }
-            set { Chan5 = (ushort)value; sendBlocker.Set(); }
+            set { Chan5 = (ushort)value;  }
         }
 
         /// <summary>
@@ -403,7 +398,7 @@ namespace MAVLink.Extensions
         /// Iris doesn't seem to impl the clear mission cmd, must set a blank mission.
         /// Please provide home point
         /// </summary>
-        public void ClearMission(float lat, float lon, float alt, ushort waypointIndex,
+        public async void ClearMission(float lat, float lon, float alt, ushort waypointIndex,
                             float minRadius = 1,
                             uint loiterTime = 0,
                             AutoContinueModes autoContinue = AutoContinueModes.Yes,
@@ -411,19 +406,19 @@ namespace MAVLink.Extensions
                             MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
         {
             SendMissionWaypointCount(1);
-            //System.Threading.Thread.Sleep(100);
-            Task.Delay(100);
 
-            UploadMissionWaypoint(lat,
-                                    lon,
-                                    0,
-                                    0,
-                                    1,
-                                    10);
+            await Task.Delay(100).ContinueWith( t=>
+            {
+                UploadMissionWaypoint(lat,
+                                        lon,
+                                        0,
+                                        0,
+                                        1,
+                                        10);
+            });
 
             //System.Threading.Thread.Sleep(100);
-            Task.Delay(100);
-            EndMissionWaypoints();
+            await Task.Delay(100).ContinueWith(t => EndMissionWaypoints());
         }
     }
 }

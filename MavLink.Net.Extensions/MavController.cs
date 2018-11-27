@@ -40,13 +40,13 @@ namespace MAVLink.Extensions
         private mavlink_rc_channels_override_t rcSetVals;
         private mavlink_heartbeat_t hb;
         //private Thread updateThread;
-        private Task updateTask;
-        protected Timer sendTimer;
+        //private Task updateTask;
+        protected Timer sendRcTimer, hbTimer;
         private bool runUpdateThread;//, running = false;
-        private int sleepTime = 50;
+        private volatile int sleepTime = 50;
         public MavLinkManager LinkManager { get { return myLinkMan; } }
         protected MavLinkManager myLinkMan;
-        protected ManualResetEvent sendBlocker;
+        //protected ManualResetEvent sendBlocker;
         protected AutoResetEvent missionAckAre;
         protected System.IO.Stream myWriteStream;
 
@@ -110,16 +110,14 @@ namespace MAVLink.Extensions
         /// <param name="ComponentID"></param>
         public MavController(System.IO.Stream writeStream, MavLinkManager linkManager, byte SystemID, byte ComponentID)
         {
-            //create a synchronized stream to make sure we 
+            //create a synchronized stream to make sure we can write from multiple threads
             myWriteStream = System.IO.Stream.Synchronized(writeStream);
 
             runUpdateThread = HasCtl = false;////by default, we don't have control
-            sendBlocker = new ManualResetEvent(true);
 
-            // not sure about this.  Apparently Timer changed
-            sendTimer = new Timer(new TimerCallback(TimerTick), null, 0, 0);
-
-            ThreadFactory();
+            // init the timer, but not active
+            sendRcTimer = new Timer(new TimerCallback(RcTimerTick), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            hbTimer = new Timer(new TimerCallback(HbTimerTick), null, 1, 1);
 
             rcSetVals = new mavlink_rc_channels_override_t();
             rcSetVals.target_component = ComponentID;
@@ -140,7 +138,6 @@ namespace MAVLink.Extensions
             missionAckAre = new AutoResetEvent(false);
         }
 
-
         public void Dispose()
         {
             //unsubscribe event handlers
@@ -154,23 +151,17 @@ namespace MAVLink.Extensions
             ReleaseTask.Wait();//wait for the task to complete.
             //}
 
-            sendTimer.Dispose();
+            //stop/dispose of the timer
+            sendRcTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            sendRcTimer.Dispose();
 
             myLinkMan = null;//remove ref
-        }
-
-        private void ThreadFactory()
-        {
-            updateTask = new Task(new Action(ThreadRunner));
-            //updateThread = new Thread(new ThreadStart(ThreadRunner));
-            //updateThread.Name = "MavController-worker";
-            //updateThread.IsBackground = true;
         }
 
         #endregion
 
 
-        private bool TakeControlCalled = false;
+        private volatile bool TakeControlCalled = false;
         /// <summary>
         /// Starts sending the RC override msg to the UAV
         /// </summary>
@@ -186,16 +177,15 @@ namespace MAVLink.Extensions
             runUpdateThread = true;
 
             //allow the thread to run.
-            sendBlocker.Set();
+            //sendBlocker.Set();
 
-            if (!TakeControlCalled)
-                //updateThread.Start();
-                updateTask.Start();
+            //if (!TakeControlCalled)
+            //    updateTask.Start();
 
             TakeControlCalled = true;
 
             //restart timer
-            sendTimer.Change(0, sleepTime - 10);
+            sendRcTimer.Change(0, sleepTime);
         }
 
         public void OverrideChan3(ushort chanVal = 0, ushort updateRate = 20)
@@ -212,16 +202,16 @@ namespace MAVLink.Extensions
             runUpdateThread = true;
 
             //allow the thread to run.
-            sendBlocker.Set();
+            //sendBlocker.Set();
 
-            if (!TakeControlCalled)//only start thread if not started
-                //updateThread.Start();
-                updateTask.Start();
+            //if (!TakeControlCalled)//only start thread if not started
+            //    //updateThread.Start();
+            //    updateTask.Start();
 
             TakeControlCalled = true;
 
             //restart timer
-            sendTimer.Change(0, sleepTime - 10);
+            sendRcTimer.Change(0, sleepTime);
         }
 
         private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChanHandler;
@@ -302,7 +292,8 @@ namespace MAVLink.Extensions
         /// </summary>
         public void DoAtomicUpdate()
         {
-            sendBlocker.Set();//release the send thread's block to send one update, even if not scheduled to do so now.
+            //sendBlocker.Set();//release the send thread's block to send one update, even if not scheduled to do so now.
+            throw new NotImplementedException();
         }
 
         private Task ReleaseTask;
@@ -321,7 +312,7 @@ namespace MAVLink.Extensions
         /// <summary>
         /// sends the commands to release control back to the RC unit and stops the sending thread.
         /// </summary>
-        virtual protected void releaseOverride()
+        virtual protected async void releaseOverride()
         {
             //RcRawChanEventArgs chan = ((RcRawChanEventArgs)pgdRcChans.SelectedObject);
 
@@ -331,25 +322,16 @@ namespace MAVLink.Extensions
             rcOverride.target_system = rcSetVals.target_system;
             rcOverride.target_component = rcSetVals.target_component;
 
-            lock (this)
-                rcSetVals = rcOverride;//reset the values.
+            lock (this) rcSetVals = rcOverride;//reset the values.
 
-            //Thread.Sleep(500);//give some time to send a few updates.
-            Task.Delay(500);
+            sendRcTimer.Change(0, sleepTime);//update immediately
 
-            //last: stop thread?  **TODO: check if this is needed.  May not need to kill the thread, only 
-            // suspend it, or block it until needed again?
-
-            //stop the timer.
-            //**TODO: sometimes get error inside of DIspose... here.
-            sendTimer.Change(Timeout.Infinite, Timeout.Infinite);
-
-            //stop sending updates.
-            sendBlocker.Reset();
-
-            HasCtl = false;
-
-            //**TODO: need an event here to notify that the release is finished?
+            //await for a few updataes to send
+            await Task.Delay(500).ContinueWith(t =>
+            {
+                sendRcTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                TakeControlCalled = HasCtl = false;
+            });
         }
 
         public void RebootMav()
@@ -422,9 +404,17 @@ namespace MAVLink.Extensions
 
 
         //System.Diagnostics.Stopwatch mySW;
-        void TimerTick(object state)
+        void RcTimerTick(object state)
         {
-            sendBlocker.Set();//signal sender to send
+            //sendBlocker.Set();//signal sender to send
+
+            // call send uplink cmd method
+            if (TakeControlCalled) SendRcCmd();
+        }
+
+        private void HbTimerTick(object state)
+        {
+            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);
         }
 
         public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck
@@ -637,40 +627,32 @@ namespace MAVLink.Extensions
                 myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
-        private void ThreadRunner()
+        private void SendRcCmd()
         {
-            System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
-            sw.Start();
+            //System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
+            //sw.Start();
             mavlink_rc_channels_override_t sendVals;
 
             try
             {
-                while (runUpdateThread)
-                {
-                    HasCtl = true;//signal the thread is running
+                //while (runUpdateThread)
+                //{
+                HasCtl = true;//signal the thread is running
 
-                    lock (this)
-                        sendVals = rcSetVals;//get a copy to send
+                lock (this)
+                    sendVals = rcSetVals;//get a copy to send
 
-                    //send the msgs, then wait.
-                    lock (myLinkMan)
-                        myLinkMan.SendMsg<mavlink_rc_channels_override_t>(myWriteStream, MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
-                                                                            sendVals);//, 2, sleepTime);
+                //send the msgs, then wait.
+                //lock (myLinkMan)
+                myLinkMan.SendMsg<mavlink_rc_channels_override_t>(myWriteStream, MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
+                                                                        sendVals);//, 2, sleepTime);
 
-                    if (sw.ElapsedMilliseconds > 1000 - sleepTime)
-                    {
-                        lock (myLinkMan)
-                            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);
+                //Thread.Sleep(sleepTime);
 
-                        sw.Reset();
-                    }
-
-                    //Thread.Sleep(sleepTime);
-
-                    //HasCtl = false;//signal the thread is entering wait...
-                    sendBlocker.WaitOne();//allow the TX thread to be "suspended"
-                    sendBlocker.Reset();
-                }
+                //HasCtl = false;//signal the thread is entering wait...
+                //sendBlocker.WaitOne();//allow the TX thread to be "suspended"
+                //sendBlocker.Reset();
+                //}
             }
             catch (Exception e)
             {
@@ -680,8 +662,8 @@ namespace MAVLink.Extensions
             }
             finally
             {
-                sw.Stop();
-                HasCtl = false;
+                //sw.Stop();
+                //HasCtl = false;
 #if DEBUG
                 //System.Diagnostics.Debug.WriteLine("exiting thread: " + "...unknownThread.CurrentThread.Name);
 #endif
