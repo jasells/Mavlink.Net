@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace MAVLink
 {
@@ -17,7 +18,7 @@ namespace MAVLink
         /// <summary>
         /// standard bauds
         /// </summary>
-        public enum bauds { bps115200 = 115200, bps56700 = 56700, bps38400 = 38400, bps19200 = 19200, bps9600 = 9600 };
+        //public enum bauds { bps115200 = 115200, bps56700 = 56700, bps38400 = 38400, bps19200 = 19200, bps9600 = 9600 };
 
         /// <summary>
         /// Status of the state of the underlying port.
@@ -724,9 +725,11 @@ namespace MAVLink
             myReadTask.Start();
         }
 
-        //int oldi = 0;
-        //int oldBufLen = 0;
-        //byte[] oldBuff = { };
+        // some vars for dealing with fragmented data in source stream
+        private int iFrag = 0;
+        private int lenFrag = 0;
+        private byte[] fragBuf = { };
+
 
         private bool runRxT;
         private bool readThreadExited;
@@ -762,15 +765,6 @@ namespace MAVLink
                 try
                 {
                     byteCount = 0;
-                    //badPack = false;//reset each loop
-                    //while (myPort.BytesToRead == 0 && runRxT)  //times out based on myPort.ReadTimeOut
-                    //while (socket_client.ReadStream.Length == 0 && runRxT)
-                        //Thread.Sleep(01);// wait for some data
-                        //Task.Delay(TimeSpan.FromMilliseconds(1));
-
-                    //need a "stop trying to read timeout"....?
-                    //no.  If needed, the Application/calling code can handle that,
-                    //and call Close() ?
 
                     peak = ReadByte();
 
@@ -792,43 +786,59 @@ namespace MAVLink
                         byteCount = Read(packetBuff, 1, packSize - 1);
                         totalBytesRx += (uint)byteCount;
 
-                        lock (MessageFactories)//so that a subscriber can't be removed between check
-                        //and proceessing
+                        //lock (MessageFactories)//so that a subscriber can't be removed between check
+                        ////and proceessing
+                        //{
+                        //    msgHandled = MessageFactories.ContainsKey(packetBuff[4]);
+
+                        //    //check for supported message event to raise
+                        //    if (msgHandled)
+                        //    {
+                        // this will lose data if a partial packet comes in...
+                        // will lose the next good packet after a partial packet, unless hardware (radio)
+                        // is preventing this.
+                        // Also, may miss good data if partial packet is Rx, but not currently handled
+
+                        if (crc_validate(packetBuff, 0, packSize - 2))
                         {
-                            msgHandled = MessageFactories.ContainsKey(packetBuff[4]);
+                            ++packetcount;
+                            badPacksInaRow = 0;
 
-                            //check for supported message event to raise
-                            if (msgHandled)
+                            //raise msg events here. (we have a good packet)
+#if DEBUG_PRINT
+                            lock (this)
+                                System.Diagnostics.Debug.WriteLine("got msg : "
+                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
+#endif
+                            if (MessageFactories.ContainsKey(packetBuff[4]))
                             {
-                                if (crc_validate(packetBuff, 0, packSize - 2))
-                                {
-                                    ++packetcount;
-                                    badPacksInaRow = 0;
+                                var msgbuff = packetBuff;
+                                Task.Run(() => MessageFactories[msgbuff[4]](msgbuff));
 
-                                    //raise msg events here. (we have a good packet)
-#if DEBUG_PRINT
-                                    lock (this)
-                                        System.Diagnostics.Debug.WriteLine("got msg : "
-                                                        + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
-#endif
-                                    MessageFactories[packetBuff[4]](packetBuff);
-                                }
-                                else //bad packet
-                                {
-                                    ++badPackets;//found a bad packet
-                                    ++badPacksInaRow;
-                                    //badPack = true;
-#if DEBUG_PRINT
-                                    lock (this)//sync debug output
-                                    {
-                                        System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
-                                        System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
-                                        System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
-                                    }
-#endif
-                                }
+                                // could recycle buffs here (@ end of event task)
                             }
-                        }//release lock
+                        }
+                        else //bad packet
+                        {
+                            ++badPackets;//found a bad packet
+                            ++badPacksInaRow;
+                            //badPack = true;
+
+                            //need to resync start of new packet in current buffer!
+                            fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
+                            iFrag = 0;
+                            lenFrag = fragBuf.Length;
+#if DEBUG_PRINT
+                            lock (this)//sync debug output
+                            {
+                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
+                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
+                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
+                            }
+#endif
+                        }
+                        //    }
+                        //}//release lock
 #if DEBUG_PRINT
                         else
                         {
@@ -918,23 +928,38 @@ namespace MAVLink
             int bytesToRead = dataLength;
             int i = startIndex;
 
+            // check a partial buff here for re-sync, instead of the stream
+
+            if (lenFrag != 0 && iFrag < lenFrag)
+            {
+                bytesToRead = lenFrag - iFrag;
+
+                // make sure frag bffer is not > than destination packet buf
+                if (bytesToRead > dataLength)
+                    bytesToRead = dataLength;
+
+                Array.Copy(fragBuf, iFrag, packetBuff, startIndex, bytesToRead);
+
+                //update counters and indexes
+                numBytes += bytesToRead;
+                iFrag += numBytes;
+            }
+
             //
             while (numBytes < dataLength && runRxT)
             {
+                //make sure bytes to read is up to date
+                bytesToRead = dataLength - numBytes;
+                i = startIndex + numBytes;
+
                 try
                 {
-                    //lock (myPort)
-                    //    numBytes += myPort.BaseStream.Read(packetBuff, i, bytesToRead);
-                    lock (myReadStream)
-                        numBytes += myReadStream.Read(packetBuff, i, bytesToRead);
-
-                    i = startIndex + numBytes;
-                    bytesToRead = dataLength - numBytes;
+                    numBytes += myReadStream.Read(packetBuff, i, bytesToRead);
                 }
                 catch (TimeoutException toex)//catch timeouts.
                 {
                     string x = toex.ToString();
-                    System.Diagnostics.Debug.WriteLine("timeout reading port "+ toex.ToString());
+                    System.Diagnostics.Debug.WriteLine("timeout reading stream "+ toex.ToString());
                 }
             }
 
@@ -947,28 +972,17 @@ namespace MAVLink
         /// <returns></returns>
         private int ReadByte()
         {
-            int peak = -1;
-            //if (oldi < oldBufLen)
-            //    peak = oldBuff[oldi++];
-            //else
-            //while(socket_client.WriteStream == null)
-            //{
-            //    Task.Delay(1);
-            //}
+            int peak = -1;            
 
-            lock (myReadStream)
+            //check a partial buff here for re-sync, instead of the stream
+
+            if(lenFrag != 0 && iFrag < lenFrag)
             {
-                //peak = myPort.BaseStream.ReadByte();//read the first byte
-                //peak = socket_client.ReadStream.ReadByte();
-
-                var b = new byte[1];
-
-                int readCount = myReadStream.Read(b, 0, 1);
-
-
-                peak = b[0];
-
-                //Debug.WriteLine("read a byte: {0}", peak);
+                peak = fragBuf[iFrag++];
+            }
+            else
+            {
+                peak = myReadStream.ReadByte();
             }
 
             return peak;
