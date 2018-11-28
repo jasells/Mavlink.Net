@@ -158,6 +158,9 @@ namespace MAVLink.Extensions
             sendRcTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
             sendRcTimer.Dispose();
 
+            hbTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            hbTimer.Dispose();
+
             myLinkMan = null;//remove ref
         }
 

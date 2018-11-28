@@ -412,9 +412,9 @@ namespace MAVLink
                 //**TODO: meed to stop the read thread first.
                 runRxT = false;
 
-                while (!readThreadExited)
-                    //Thread.Sleep(1);//wait
-                    Task.Delay(TimeSpan.FromMilliseconds(1));
+                //while (!readThreadExited)
+                //    //Thread.Sleep(1);//wait
+                //    Task.Delay(TimeSpan.FromMilliseconds(1));
 
                 Close();//try to close the port
                 MessageFactories.Clear();//remove event factories, allow mem to reclaim, and prevent rogue read thread.
@@ -679,7 +679,9 @@ namespace MAVLink
         public void StartAsyncRead(System.IO.Stream telemetryStream)
         {
             runRxT = true;//set so thread keeps running.
-           
+
+            myReadStream = telemetryStream;
+
             //re-create the Rx thread;
             ReadThreadFactory();
 
@@ -697,14 +699,9 @@ namespace MAVLink
             System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
             sw.Start();
 
-            while (!readThreadExited && sw.ElapsedMilliseconds < ReadTimeOut)
-                //Thread.Sleep(1);
-                Task.Delay(TimeSpan.FromMilliseconds(1));
+            myReadStream?.Close();
 
             sw.Stop();
-            //**TODO: what if the time out expired??
-
-            //myPort.Close();
         }
 
         #region Rx Threading

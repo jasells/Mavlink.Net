@@ -72,7 +72,9 @@ namespace MavTesting
             SetupEventHandlers();
         }
 
-        private void StartMavLinkManager(string address, string port)
+        System.IO.Stream uplinkStream;
+
+        private async void StartMavLinkManager(string address, string port)
         {
             //**TODO: create socket,  close old one, etc  place in extensions?
 
@@ -80,7 +82,10 @@ namespace MavTesting
                 myLinkMan.Dispose();
 
             myLinkMan = new MavLinkManager();
-            myLinkMan.StartAsyncRead();
+
+            var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync();
+
+            myLinkMan.StartAsyncRead(uplinkStream = sock.GetStream());
 
             SetupEventHandlers();
         }
@@ -352,7 +357,7 @@ namespace MavTesting
                 pgdHeartBeat.Refresh();
 
                 if (myMavCtl == null && !DDSmode)
-                    myMavCtl = new IrisController(null, myLinkMan, msg.SystemID, msg.ComponentID);
+                    myMavCtl = new IrisController(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID);
 
                 //txtMsg.AppendText("Link qual : "+myLinkMan.LinkQuality+"\r\n");
                 lblLinkStatus.Text = "Link qual : " + myLinkMan.LinkQuality;
