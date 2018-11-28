@@ -803,9 +803,10 @@ namespace MAVLink
 
                             //raise msg events here. (we have a good packet)
 #if DEBUG_PRINT
-                            lock (this)
+                            //lock (this)
                                 System.Diagnostics.Debug.WriteLine("got msg : "
                                                 + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
+                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
 #endif
                             if (MessageFactories.ContainsKey(packetBuff[4]))
                             {
@@ -837,22 +838,22 @@ namespace MAVLink
                         //    }
                         //}//release lock
 #if DEBUG_PRINT
-                        else
-                        {
-                            if (packetBuff[3] == '3' && packetBuff[4] == 'D')
-                            {
-                                // this is a 3dr radio rssi packet
-                                System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
-                                                                + packetBuff[4].ToString());
-                            }
+                        //else
+                        //{
+                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
+                        //    {
+                        //        // this is a 3dr radio rssi packet
+                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
 
-                            if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
-                            {
-                                //++badPackets;//undefined msg type!
-                                System.Diagnostics.Debug.WriteLine("unknown message type: "
-                                                                + packetBuff[4].ToString());
-                            }
-                        }
+                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
+                        //    {
+                        //        //++badPackets;//undefined msg type!
+                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
+                        //}
 #endif
                     }//end found start byte                   
                 }
