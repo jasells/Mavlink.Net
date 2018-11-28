@@ -1064,7 +1064,7 @@ namespace MAVLink
         /// <typeparam name="TMavStruct"></typeparam>
         /// <param name="msgId"></param>
         /// <param name="payload"></param>
-        public void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20) where TMavStruct: struct
+        public async void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20) where TMavStruct: struct
         {
             //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
 
@@ -1081,13 +1081,13 @@ namespace MAVLink
             {
                 if(i>0)
                     //Thread.Sleep(sleep);//only sleep if we're repeating, else return to caller
-                    Task.Delay(TimeSpan.FromMilliseconds(sleep));
+                    await Task.Delay(TimeSpan.FromMilliseconds(sleep)).ConfigureAwait(false);
                 try
                 {
                     //**TODO: fix this mess!
 
-                    lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
-                        writeStream.WriteAsync(packet, 0, packet.Length);
+                    //lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
+                    await writeStream.WriteAsync(packet, 0, packet.Length);
 
                     //if(msgId != MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE)//packet[0] != 254 && packet[1] != 18)
                     //{
