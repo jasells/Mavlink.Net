@@ -658,7 +658,8 @@ namespace MAVLink
         {
             StopAsyncRead();
             //myPort.Close();
-            myReadStream.Dispose();
+            myReadStream?.Close();
+            myReadStream?.Dispose();
         }
 
         /// <summary>

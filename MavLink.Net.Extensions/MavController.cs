@@ -161,6 +161,9 @@ namespace MAVLink.Extensions
             hbTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
             hbTimer.Dispose();
 
+            myWriteStream?.Close();
+            myWriteStream.Dispose();
+
             myLinkMan = null;//remove ref
         }
 
