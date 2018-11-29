@@ -120,7 +120,7 @@ namespace MAVLink.Extensions
             sendRcTimer = new Timer(new TimerCallback(RcTimerTick), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
 
             // init the HB right away
-            hbTimer = new Timer(new TimerCallback(HbTimerTick), null, 1, 1);
+            hbTimer = new Timer(new TimerCallback(HbTimerTick), null, 1, 1000);
 
             rcSetVals = new mavlink_rc_channels_override_t();
             rcSetVals.target_component = ComponentID;
