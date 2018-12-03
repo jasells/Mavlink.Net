@@ -540,14 +540,19 @@ namespace MAVLink.Extensions
         /// </summary>
         virtual public bool EndMissionWaypoints()
         {
-            MAVLink.mavlink_mission_ack_t req = new MAVLink.mavlink_mission_ack_t();
-            req.target_system = SystemID;
-            req.target_component = ComponetID;
-            req.type = (byte)MAV_MISSION_RESULT.ENUM_END;//tell the AV that this is end of waypoints
+            //**TODO: need refactor.  not sure this was ever valid?  Appears not valid in MAV2.0, as no ENUM_END val
 
-            myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
+            //MAVLink.mavlink_mission_ack_t req = new MAVLink.mavlink_mission_ack_t();
+            //req.target_system = SystemID;
+            //req.target_component = ComponetID;
+            //req.type = (byte)MAV_MISSION_RESULT.ENUM_END;//tell the AV that this is end of waypoints
 
-            return true;
+            //myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
+
+            //           return true;
+
+            //return false to indicate no-op, but avoid larger re-factor right now
+            return false;
         }
 
         protected volatile bool accepted = false;

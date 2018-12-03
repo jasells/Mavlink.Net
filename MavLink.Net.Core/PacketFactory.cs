@@ -52,7 +52,10 @@ namespace MAVLink
             ushort checksum = crc_calculate(packet, i);
 
             //add the msg specific crc val to the packet crc calc...
-            checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_CRCS[(int)messageType], checksum);
+            //checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_CRCS[(int)messageType], checksum);
+            //pre-computed crc's are now in the messageInfo obj's
+            checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == (uint)messageType).crc, checksum);
+
 
             //copy the crc bytes to the buffer
             //BitConverter.GetBytes(checksum).CopyTo(packet, data.Length+6);
