@@ -20,7 +20,7 @@ namespace MAVLink
         public static ushort crc_accumulate(byte b, ushort crc)
         {
             //lock ensures thread safety
-            lock (mycrc) { return mycrc.crc_accumulate(b, crc); }
+            return mycrc.crc_accumulate(b, crc);
 
             //unchecked
             //{
@@ -41,7 +41,7 @@ namespace MAVLink
         public static ushort crc_calculate(this byte[] pBuffer, int length, int startIndex = 1)
         {
             //make thread safe...
-            lock (mycrc) { return mycrc.crc_calculate(pBuffer, length, startIndex); }
+            return mycrc.crc_calculate(pBuffer, length, startIndex);
 
             //if (length < 1)
             //{
@@ -63,6 +63,55 @@ namespace MAVLink
             //}
 
             //return (crcTmp);
+        }
+
+        /// <summary>
+        /// checks the packet integrity by calculating the crc and comparing to the expected crc
+        /// (from the buffer/parameter)
+        /// </summary>
+        /// <param name="pBuffer"></param>
+        /// <param name="startIndex">index of the buffer at which to begin</param>
+        /// <param name="dataLength">length of data in buffer(excluding crc bytes)</param>
+        /// <param name="expectedCrcVal"></param>
+        /// <returns>false if lenth less than 1 </returns>
+        public static bool crc_validate(this byte[] pBuffer, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
+        {
+            var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
+
+            if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), msgID))
+                return false;
+
+
+            //get the expected crc val.
+            ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength);
+
+            //maybe should just return false?
+            if (dataLength > pBuffer.Length)
+                throw new ArgumentOutOfRangeException("dataLength",
+                    "length of data is longer than the buffer.");
+
+            if (dataLength < 1)
+                return false;
+
+            //get crc seed value
+
+            ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);//crc_calculate(pBuffer, dataLength, startIndex);
+
+            //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
+            // include the 'secret' crc val for validation
+            crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
+
+            //I don't know what this bitmask is for... only checking lower byte?
+            //crc bytes are reversed!!!!
+            //if (pBuffer[dataLength] == (crcTmp & 0xff) && pBuffer[dataLength + 1] == (crcTmp >> 8))
+            if (expectedCrcVal == crcTmp)
+                return true;
+            else
+            {
+                System.Diagnostics.Debug.WriteLine("crc fail.  calc: " + crcTmp + "  Rx: " + expectedCrcVal);
+
+                return false;
+            }
         }
     }
 
