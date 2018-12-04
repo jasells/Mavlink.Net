@@ -38,10 +38,10 @@ namespace MAVLink
         /// <param name="pBuffer"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        public static ushort crc_calculate(byte[] pBuffer, int length)
+        public static ushort crc_calculate(this byte[] pBuffer, int length, int startIndex = 1)
         {
             //make thread safe...
-            lock (mycrc) { return mycrc.crc_calculate(pBuffer, length); }
+            lock (mycrc) { return mycrc.crc_calculate(pBuffer, length, startIndex); }
 
             //if (length < 1)
             //{

@@ -1059,7 +1059,8 @@ namespace MAVLink
                 return false;
 
             //get crc seed value
-            ushort crcTmp = crc_calculate(pBuffer, dataLength, startIndex);
+            
+            ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);//crc_calculate(pBuffer, dataLength, startIndex);
 
             //pre-computed crc's are now in the messageInfo obj's
             ////include the specific msg crc in overall packet crc calc.
