@@ -917,6 +917,7 @@ namespace MAVLink
             try
             {
                 validPacket = packetBuff.crc_validate(packSize - 2);
+                //validPacket = crc_validate(packetBuff, packSize - 2);
             }
             catch(Exception ex)
             {
@@ -926,6 +927,47 @@ namespace MAVLink
 
             return validPacket;
         }
+
+        //bool crc_validate(byte[] pBuffer, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
+        //{
+        //    var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
+
+        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), msgID))
+        //        return false;
+
+
+        //    //get the expected crc val.
+        //    ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength);
+
+        //    //maybe should just return false?
+        //    if (dataLength > pBuffer.Length)
+        //        throw new ArgumentOutOfRangeException("dataLength",
+        //            "length of data is longer than the buffer.");
+
+        //    if (dataLength < 1)
+        //        return false;
+
+        //    //get crc seed value
+
+        //    ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);
+        //    //ushort crcTmp = crc_calculate(pBuffer, dataLength, startIndex);
+
+        //    //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
+        //    // include the 'secret' crc val for validation
+        //    crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
+
+        //    //I don't know what this bitmask is for... only checking lower byte?
+        //    //crc bytes are reversed!!!!
+        //    //if (pBuffer[dataLength] == (crcTmp & 0xff) && pBuffer[dataLength + 1] == (crcTmp >> 8))
+        //    if (expectedCrcVal == crcTmp)
+        //        return true;
+        //    else
+        //    {
+        //        System.Diagnostics.Debug.WriteLine("crc fail.  calc: " + crcTmp + "  Rx: " + expectedCrcVal);
+
+        //        return false;
+        //    }
+        //}
 
         private bool CheckSubscribers(byte[] packetBuff)
         {

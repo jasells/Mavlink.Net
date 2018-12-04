@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace MAVLink
 {
-    public class PacketFactory:CrcCalc
+    public class PacketFactory//:CrcCalc
     {
 
         public byte[] GenerateMAVLinkPacket(byte messageType, object indata, byte sequence)
@@ -50,12 +50,13 @@ namespace MAVLink
             data.CopyTo(packet, 6);
             int i = packet[1] + 6;//packet length - crc bytes
 
-            ushort checksum = crc_calculate(packet, i);
+            ushort checksum = packet.crc_calculate(i);
+            //ushort checksum = crc_calculate(packet, i);
 
             //add the msg specific crc val to the packet crc calc...
             //checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_CRCS[(int)messageType], checksum);
             //pre-computed crc's are now in the messageInfo obj's
-            checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == (uint)messageType).crc, checksum);
+            checksum = MavlinkCRC.crc_accumulate(Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == (uint)messageType).crc, checksum);
 
 
             //copy the crc bytes to the buffer
