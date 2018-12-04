@@ -914,8 +914,15 @@ namespace MAVLink
             byteCount = Read(packetBuff, 1, packSize - 1);
             totalBytesRx += (uint)byteCount;
 
-            validPacket = crc_validate(packetBuff, packSize - 2);
-
+            try
+            {
+                validPacket = crc_validate(packetBuff, packSize - 2);
+            }
+            catch(Exception ex)
+            {
+                Debug.WriteLine($"error validating mav1.0: {ex}");
+                Debug.WriteLine($"msgID: {(MAVLink.MAVLINK_MSG_ID)packetBuff[4]}");
+            }
 
             return validPacket;
         }
@@ -1034,9 +1041,11 @@ namespace MAVLink
         /// <returns>false if lenth less than 1 </returns>
         public bool crc_validate(byte[] pBuffer, int dataLength, int startIndex = 0 )//, ushort expectedCrcVal)//, bool includeStartByte = false)
         {
-            // For a "message" of length bytes contained in the unsigned char array
-            // pointed to by pBuffer, calculate the CRC
-            // crcCalculate(unsigned char* pBuffer, int length, unsigned short* checkConst) < not needed
+            var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
+
+            if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), msgID))
+                return false;
+
 
             //get the expected crc val.
             ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength);
