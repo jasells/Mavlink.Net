@@ -747,12 +747,14 @@ namespace MAVLink
             //bool badPack = false;
             ushort badPacksInaRow = 0;
             int peak;
-            int packSize;
-            const int headerSize = 5;//place to change the header size, and we can use it for reading
-            byte[] packetBuff;
+            //int packSize;
+            //const int headerSize = 5;//place to change the header size, and we can use it for reading
+            byte[] packetBuff = null;
             readThreadExited = false;//flag that the thread has started, but not exited the loop
-            int byteCount;
+            //int byteCount;
             bool msgHandled = false;
+            bool validPacketFound = true;//start as true so we don't count initial sync
+            int msgID = -1;
 
             //myPort.DiscardInBuffer();//clear the buffer
             //socket_client.ReadStream.Flush();
@@ -762,102 +764,30 @@ namespace MAVLink
             {
                 try
                 {
-                    byteCount = 0;
-
                     peak = ReadByte();
 
+                    //check mav1.0
                     if (peak == MavStartByte)
                     {
-                        peak = ReadByte();//read the payload size
+                        validPacketFound = ReadMav10Packet();
 
-                        //create buffer the right size.
-                        //entire packet = headerSize + payload + 2 (crc is +2)
-                        packSize = peak + headerSize + 2;
-                        //**TODO: re-use buffer to reduce GC!  
-                        //**TODO: init one buffer big enough for any possible msg.
-                        packetBuff = new byte[packSize];//+ 1 for start byte
+                        //**TODO: try/init 2.0 handshake here?
+                    }
+                    //else check Mav2.0 
+                    else if (peak == MavStartByte20)
+                    {
+                        validPacketFound = ReadMav20Packet();
+                    }
 
-                        //store the length val in the buffer
-                        packetBuff[0] = (byte)peak;
+                    if (!validPacketFound)
+                    {
+                        ++badPacksInaRow;
+                        ++badPackets;
+                    }
+                    else badPacksInaRow = 0;
 
-                        //read the rest of the packet
-                        byteCount = Read(packetBuff, 1, packSize - 1);
-                        totalBytesRx += (uint)byteCount;
-
-                        //lock (MessageFactories)//so that a subscriber can't be removed between check
-                        ////and proceessing
-                        //{
-                        //    msgHandled = MessageFactories.ContainsKey(packetBuff[4]);
-
-                        //    //check for supported message event to raise
-                        //    if (msgHandled)
-                        //    {
-                        // this will lose data if a partial packet comes in...
-                        // will lose the next good packet after a partial packet, unless hardware (radio)
-                        // is preventing this.
-                        // Also, may miss good data if partial packet is Rx, but not currently handled
-
-                        if (crc_validate(packetBuff, 0, packSize - 2))
-                        {
-                            ++packetcount;
-                            badPacksInaRow = 0;
-
-                            //raise msg events here. (we have a good packet)
-#if DEBUG_PRINT
-                            //lock (this)
-                                System.Diagnostics.Debug.WriteLine("got msg : "
-                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
-                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
-#endif
-                            if (MessageFactories.ContainsKey(packetBuff[4]))
-                            {
-                                var msgbuff = packetBuff;
-                                Task.Run(() => MessageFactories[msgbuff[4]](msgbuff));
-
-                                // could recycle buffs here (@ end of event task)
-                            }
-                        }
-                        else //bad packet
-                        {
-                            ++badPackets;//found a bad packet
-                            ++badPacksInaRow;
-                            //badPack = true;
-
-                            //need to resync start of new packet in current buffer!
-                            fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
-                            iFrag = 0;
-                            lenFrag = fragBuf.Length;
-#if DEBUG_PRINT
-                            lock (this)//sync debug output
-                            {
-                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
-                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
-                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
-                            }
-#endif
-                        }
-                        //    }
-                        //}//release lock
-#if DEBUG_PRINT
-                        //else
-                        //{
-                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
-                        //    {
-                        //        // this is a 3dr radio rssi packet
-                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
-
-                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
-                        //    {
-                        //        //++badPackets;//undefined msg type!
-                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
-                        //}
-#endif
-                    }//end found start byte                   
                 }
+
                 catch (Exception ex)
                 {
                     //a place to catch with debugger
@@ -884,6 +814,110 @@ namespace MAVLink
                 readThreadExited = true;//so we know when the thread is finished
                 System.Diagnostics.Debug.WriteLine("exiting thread: " + myReadTask.Id.ToString()); //Thread.CurrentThread.Name);
             }
+        }
+
+        private bool ReadMav20Packet()
+        {
+            throw new NotImplementedException();
+        }
+
+        private bool ReadMav10Packet()
+        {
+            bool valid = false;
+            byte[] packetBuff;
+
+            if (FinishMav10(out packetBuff))
+            {
+                ++packetcount;
+                valid = true;
+                //raise msg events here. (we have a good packet)
+#if DEBUG_PRINT
+                            //lock (this)
+                                System.Diagnostics.Debug.WriteLine("got msg : "
+                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
+                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
+#endif
+                if (MessageFactories.ContainsKey(packetBuff[4]))
+                {
+                    var msgbuff = packetBuff;
+                    Task.Run(() => MessageFactories[msgbuff[4]](msgbuff));
+
+                    // could recycle buffs here (@ end of event task)
+                }
+            }
+            else //bad packet
+            {
+                valid = false;
+
+                //need to resync start of new packet in current buffer!
+                fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
+                iFrag = 0;
+                lenFrag = fragBuf.Length;
+#if DEBUG_PRINT
+                            lock (this)//sync debug output
+                            {
+                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
+                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
+                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
+                            }
+#endif
+            }//end found start byte 
+             //    }
+             //}//release lock
+#if DEBUG_PRINT
+                        //else
+                        //{
+                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
+                        //    {
+                        //        // this is a 3dr radio rssi packet
+                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
+
+                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
+                        //    {
+                        //        //++badPackets;//undefined msg type!
+                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
+                        //}
+#endif
+            return valid;
+        }
+
+        private bool FinishMav10(out byte[] packetBuff)
+        {
+            bool validPacket = false;
+            int byteCount = 0;
+            const int headerSize = 5;//place to change the header size, and we can use it for reading
+            int payloadLen = ReadByte();//read the payload size
+            int packSize;
+
+            //create buffer the right size.
+            //entire packet = headerSize + payload + 2 (crc is +2)
+            packSize = payloadLen + headerSize + 2;
+            //**TODO: re-use buffer to reduce GC!  
+            //**TODO: init one buffer big enough for any possible msg.
+
+            //create buffer the right size.
+            //entire packet = headerSize + payload + 2 (crc is +2)
+            packSize = payloadLen + headerSize + 2;
+            //**TODO: re-use buffer to reduce GC!  
+            //**TODO: init one buffer big enough for any possible msg.
+
+            packetBuff = new byte[packSize];//+ 1 for start byte
+
+            //store the length val in the buffer
+            packetBuff[0] = (byte)payloadLen;
+
+            //read the rest of the packet
+            byteCount = Read(packetBuff, 1, packSize - 1);
+            totalBytesRx += (uint)byteCount;
+
+            validPacket = crc_validate(packetBuff, packSize - 2);
+
+
+            return validPacket;
         }
 
         private bool CheckSubscribers(byte[] packetBuff)
@@ -998,7 +1032,7 @@ namespace MAVLink
         /// <param name="dataLength">length of data in buffer(excluding crc bytes)</param>
         /// <param name="expectedCrcVal"></param>
         /// <returns>false if lenth less than 1 </returns>
-        public bool crc_validate(byte[] pBuffer, int startIndex, int dataLength)//, ushort expectedCrcVal)//, bool includeStartByte = false)
+        public bool crc_validate(byte[] pBuffer, int dataLength, int startIndex = 0 )//, ushort expectedCrcVal)//, bool includeStartByte = false)
         {
             // For a "message" of length bytes contained in the unsigned char array
             // pointed to by pBuffer, calculate the CRC

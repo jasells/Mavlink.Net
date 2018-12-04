@@ -18,7 +18,8 @@ namespace MAVLink
         /// defined as the leading byte of a Mavlink 1.0 packet
         ///http://www.qgroundcontrol.org/mavlink/start
         /// </summary>
-        public const byte MavStartByte = 0xFE;
+        public const byte MavStartByte = MAVLink.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
+        public const byte MavStartByte20 = Constants.MAVLINK_STX;
 
         public byte[] GenerateMAVLinkPacket(MAVLINK_MSG_ID messageType, object indata, byte sequence)
         {
