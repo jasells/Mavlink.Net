@@ -17,17 +17,17 @@ namespace MAVLink
         /// <param name="b"></param>
         /// <param name="crc"></param>
         /// <returns></returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public static ushort crc_accumulate(byte b, ushort crc)
         {
-            //lock ensures thread safety
-            return mycrc.crc_accumulate(b, crc);
+            //return mycrc.crc_accumulate(b, crc);
 
-            //unchecked
-            //{
-            //    byte ch = (byte)(b ^ (byte)(crc & 0x00ff));
-            //    ch = (byte)(ch ^ (ch << 4));
-            //    return (ushort)((crc >> 8) ^ (ch << 8) ^ (ch << 3) ^ (ch >> 4));
-            //}
+            unchecked
+            {
+                byte ch = (byte)(b ^ (byte)(crc & 0x00ff));
+                ch = (byte)(ch ^ (ch << 4));
+                return (ushort)((crc >> 8) ^ (ch << 8) ^ (ch << 3) ^ (ch >> 4));
+            }
         }
 
         /// <summary>
@@ -38,31 +38,25 @@ namespace MAVLink
         /// <param name="pBuffer"></param>
         /// <param name="length"></param>
         /// <returns></returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public static ushort crc_calculate(this byte[] pBuffer, int length, int startIndex = 1)
         {
-            //make thread safe...
-            return mycrc.crc_calculate(pBuffer, length, startIndex);
+            if (length < 1)
+                return MavlinkCRC.X25_INIT_CRC;
 
-            //if (length < 1)
-            //{
-            //    return X25_INIT_CRC;
-            //}
-            //// For a "message" of length bytes contained in the unsigned char array
-            //// pointed to by pBuffer, calculate the CRC
-            //// crcCalculate(unsigned char* pBuffer, int length, unsigned short* checkConst) < not needed
+            // For a "message" of length bytes contained in the unsigned char array
+            // pointed to by pBuffer, calculate the CRC
+            // crcCalculate(unsigned char* pBuffer, int length, unsigned short* checkConst) < not needed
 
-            //ushort crcTmp;
-            //int i;
+            ushort crcTmp = MavlinkCRC.X25_INIT_CRC;
 
-            //crcTmp = X25_INIT_CRC;
+            for (int i = startIndex; i < length; ++i)
+            {
+                crcTmp = crc_accumulate(pBuffer[i], crcTmp);
+                //Console.WriteLine(crcTmp + " " + pBuffer[i] + " " + length);
+            }
 
-            //for (i = 1; i < length; ++i) // skips header
-            //{
-            //    crcTmp = crc_accumulate(pBuffer[i], crcTmp);
-            //    //Console.WriteLine(crcTmp + " " + pBuffer[i] + " " + length);
-            //}
-
-            //return (crcTmp);
+            return (crcTmp);
         }
 
         /// <summary>
@@ -74,6 +68,7 @@ namespace MAVLink
         /// <param name="dataLength">length of data in buffer(excluding crc bytes)</param>
         /// <param name="expectedCrcVal"></param>
         /// <returns>false if lenth less than 1 </returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public static bool crc_validate(this byte[] pBuffer, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
         {
             var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
