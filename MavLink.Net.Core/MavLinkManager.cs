@@ -1062,13 +1062,9 @@ namespace MAVLink
             
             ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);//crc_calculate(pBuffer, dataLength, startIndex);
 
-            //pre-computed crc's are now in the messageInfo obj's
-            ////include the specific msg crc in overall packet crc calc.
-            //crcTmp = crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_CRCS[pBuffer[startIndex + 4]],
-            //                        crcTmp);
-
             //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
-            crcTmp = crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
+            // include the 'secret' crc val for validation
+            crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
 
             //I don't know what this bitmask is for... only checking lower byte?
             //crc bytes are reversed!!!!

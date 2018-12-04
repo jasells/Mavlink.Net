@@ -104,7 +104,7 @@ namespace MAVLink
 
                 ushort crcTmp = MavlinkCRC.X25_INIT_CRC;
 
-                for (int i = startIndex; i < length; ++i) // skips header
+                for (int i = startIndex; i < length; ++i)
                 {
                     crcTmp = crc_accumulate(pBuffer[i], crcTmp);
                     //Console.WriteLine(crcTmp + " " + pBuffer[i] + " " + length);
