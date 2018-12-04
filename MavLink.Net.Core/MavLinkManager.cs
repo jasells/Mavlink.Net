@@ -13,8 +13,11 @@ namespace MAVLink
     /// message types that are received.
     /// http://www.qgroundcontrol.org/mavlink/start
     /// </summary>
-    public class MavLinkManager: MAVLink.PacketFactory, IDisposable
+    public class MavLinkManager: IDisposable
     {
+        public const byte MavStartByte = MAVLink.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
+        public const byte MavStartByte20 = Constants.MAVLINK_STX;
+
         /// <summary>
         /// standard bauds
         /// </summary>
@@ -1110,7 +1113,8 @@ namespace MAVLink
 
             //get the packet ( we need a local ref to the array for length)
             //**TODO: need to increment the msg sends for the sequence num.?
-            byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
+            //byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
+            byte[] packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
 
             for (int i = 0; i < sendCount; ++i, ++totalSends)
             {
@@ -1122,13 +1126,8 @@ namespace MAVLink
                     //**TODO: fix this mess!
 
                     //lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
-                    await writeStream.WriteAsync(packet, 0, packet.Length);
-
-                    //if(msgId != MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE)//packet[0] != 254 && packet[1] != 18)
-                    //{
-                    //    int x = 0;
-                    //    x++;
-                    //}
+                    writeStream.Write(packet, 0, packet.Length);
+                    writeStream.Flush();
                 }
                 catch(Exception ex)
                 {
