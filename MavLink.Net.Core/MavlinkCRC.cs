@@ -122,7 +122,7 @@ namespace MAVLink
     {
         public ushort crc_accumulate(byte b, ushort crc)
         {
-            lock (this)
+            //lock (this)
             {
                 unchecked
                 {
@@ -142,7 +142,7 @@ namespace MAVLink
         /// <returns></returns>
         public ushort crc_calculate(byte[] pBuffer, int length, int startIndex=1)
         {
-            lock (this)
+            //lock (this)
             {
                 if (length < 1)
                     return MavlinkCRC.X25_INIT_CRC;
