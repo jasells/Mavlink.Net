@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
+using Mavlink.Net.Core;
 
 namespace MAVLink
 {
@@ -46,6 +47,8 @@ namespace MAVLink
         /// 100% = no dropped packets.
         /// </summary>
         public float LinkQuality { get { return 100-(100f * badPackets / packetcount); } }
+
+        public MavlinkWireVersion MavlinkWireVersion { get; set; }
 
         /// <summary>
         /// 
@@ -128,13 +131,12 @@ namespace MAVLink
             {
                 myMissionAckRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.COMMAND_ACK))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.COMMAND_ACK,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.COMMAND_ACK))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.COMMAND_ACK,
                                     new MavLinkStructFactory(this.RaiseMissionAck));
 
             }
-            remove { lock (MessageFactories) { myMissionAckRx -= value; } }
+            remove {  myMissionAckRx -= value; } 
         }
         private event MavLinkMessageHandler<mavlink_mission_ack_t> myMissionAckRx;
 
@@ -147,13 +149,12 @@ namespace MAVLink
             {
                 myCmdAckRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.COMMAND_ACK))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.COMMAND_ACK,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.COMMAND_ACK))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.COMMAND_ACK,
                                     new MavLinkStructFactory(this.RaiseCmdAck));
 
             }
-            remove { lock (MessageFactories) { myCmdAckRx -= value; } }
+            remove {   myCmdAckRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_command_ack_t> myCmdAckRx;
 
@@ -166,13 +167,12 @@ namespace MAVLink
             {
                 myHeartBeatRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.HEARTBEAT))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.HEARTBEAT,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.HEARTBEAT))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.HEARTBEAT,
                                     new MavLinkStructFactory(this.RaiseHeartbeat));
 
             }
-            remove { lock (MessageFactories) { myHeartBeatRx -= value; } }
+            remove {  myHeartBeatRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_heartbeat_t> myHeartBeatRx;
 
@@ -185,13 +185,12 @@ namespace MAVLink
             {
                 mySystemStatusRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.SYS_STATUS))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.SYS_STATUS,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.SYS_STATUS))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.SYS_STATUS,
                                     new MavLinkStructFactory(this.RaiseSysStatus));
 
             }
-            remove { lock (MessageFactories) { mySystemStatusRx -= value; } }
+            remove {  mySystemStatusRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_sys_status_t> mySystemStatusRx;
 
@@ -205,13 +204,12 @@ namespace MAVLink
             {
                 myAttitudeRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.ATTITUDE))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.ATTITUDE,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.ATTITUDE))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.ATTITUDE,
                                     new MavLinkStructFactory(this.RaiseAttitude));
 
             }
-            remove { lock (MessageFactories) { myAttitudeRx -= value; } }
+            remove { myAttitudeRx -= value; } 
         }
         private event MavLinkMessageHandler<mavlink_attitude_t> myAttitudeRx;
 
@@ -224,13 +222,12 @@ namespace MAVLink
             {
                 myGpsStatusRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.GPS_STATUS))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.GPS_STATUS,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.GPS_STATUS))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.GPS_STATUS,
                                     new MavLinkStructFactory(this.RaiseGpsStatus));
 
             }
-            remove { lock (MessageFactories) { myGpsStatusRx -= value; } }
+            remove {  myGpsStatusRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_gps_status_t> myGpsStatusRx;
 
@@ -243,13 +240,12 @@ namespace MAVLink
             {
                 myGpsRawIntRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.GPS_RAW_INT))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.GPS_RAW_INT,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.GPS_RAW_INT))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.GPS_RAW_INT,
                                     new MavLinkStructFactory(this.RaiseGpsRawInt));
 
             }
-            remove { lock (MessageFactories) { myGpsRawIntRx -= value; } }
+            remove {  myGpsRawIntRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_gps_raw_int_t> myGpsRawIntRx;
 
@@ -262,12 +258,11 @@ namespace MAVLink
             {
                 myStatusTextRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.STATUSTEXT))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.STATUSTEXT,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.STATUSTEXT))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.STATUSTEXT,
                                     new MavLinkStructFactory(this.RaiseStatusTxt));
             }
-            remove { lock (MessageFactories) { myStatusTextRx -= value; } }
+            remove {  myStatusTextRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_statustext_t> myStatusTextRx;
  
@@ -281,12 +276,11 @@ namespace MAVLink
             {
                 mySensorOffsetsRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.SENSOR_OFFSETS))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.SENSOR_OFFSETS,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.SENSOR_OFFSETS))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.SENSOR_OFFSETS,
                                         new MavLinkStructFactory(this.RaiseSensorOffsets));
             }
-            remove { lock (MessageFactories) { mySensorOffsetsRx -= value; } }
+            remove {  mySensorOffsetsRx -= value;  }
         }
         private event MavLinkMessageHandler<mavlink_sensor_offsets_t> mySensorOffsetsRx;
 
@@ -299,12 +293,11 @@ namespace MAVLink
             {
                 myVfrHUDRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.VFR_HUD))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.VFR_HUD,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.VFR_HUD))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.VFR_HUD,
                                         new MavLinkStructFactory(this.RaiseVfrHud));
             }
-            remove { lock (MessageFactories) { myVfrHUDRx -= value; } }
+            remove { myVfrHUDRx -= value; } 
         }
         private event MavLinkMessageHandler<mavlink_vfr_hud_t> myVfrHUDRx;
 
@@ -317,12 +310,11 @@ namespace MAVLink
             {
                 myScaledImuRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.SCALED_IMU))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.SCALED_IMU,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.SCALED_IMU))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.SCALED_IMU,
                                     new MavLinkStructFactory(this.RaiseScaledImuRx));
             }
-            remove { lock (MessageFactories) { myScaledImuRx -= value; } }
+            remove {  myScaledImuRx -= value; } 
         }
         private event MavLinkMessageHandler<mavlink_scaled_imu_t> myScaledImuRx;
 
@@ -335,14 +327,27 @@ namespace MAVLink
             {
                 myRcRawChanRx += value;
 
-                lock (MessageFactories)
-                    if (!MessageFactories.ContainsKey((byte)MAVLINK_MSG_ID.RC_CHANNELS_RAW))
-                        MessageFactories.Add((byte)MAVLINK_MSG_ID.RC_CHANNELS_RAW,
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.RC_CHANNELS_RAW))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.RC_CHANNELS_RAW,
                                         new MavLinkStructFactory(this.RaiseRcRawChanRx));
             }
-            remove { lock (MessageFactories) { myRcRawChanRx -= value; } }
+            remove { myRcRawChanRx -= value; } 
         }
         private event MavLinkMessageHandler<mavlink_rc_channels_raw_t> myRcRawChanRx;
+
+        public event MavLinkMessageHandler<mavlink_autopilot_version_t> AutopilotVersionRx
+        {
+            add
+            {
+                myAutopilotVersionRx += value;
+
+                    if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.AUTOPILOT_VERSION))
+                        MessageFactories.TryAdd(MAVLINK_MSG_ID.AUTOPILOT_VERSION,
+                                        new MavLinkStructFactory(this.RaiseAutoPilotVersion));
+            }
+            remove { myAutopilotVersionRx -= value; }
+        }
+        private event MavLinkMessageHandler<mavlink_autopilot_version_t> myAutopilotVersionRx;
 
         #endregion
 
@@ -358,27 +363,16 @@ namespace MAVLink
         /// Holds refs to the different event raising methods, and ensures that the MessageID
         /// received is valid/supported.
         /// </summary>
-        private Dictionary<byte, MavLinkStructFactory > MessageFactories;
+        private System.Collections.Concurrent.ConcurrentDictionary<MAVLINK_MSG_ID, MavLinkStructFactory > MessageFactories;
 
-        //private System.IO.Ports.SerialPort myPort;
+
+
         private System.IO.Stream myReadStream;
 
         //private Thread myReadThread;
         private Task myReadTask;
         #endregion
 
-
-        //private Task SetupSocketConnection(string server_address, int port)
-        //{
-        //    return Task.Run(async () =>
-        //    {
-        //        myReadStream = new Sockets.Plugin.TcpSocketClient();
-        //        await myReadStream.ConnectAsync(server_address, 11000);
-        //        //await socket_client.ConnectAsync("192.168.137.92", 11000));
-
-        //        StartAsyncRead();
-        //    });
-        //}
 
         #region life cycle methods
         /// <summary>
@@ -387,7 +381,9 @@ namespace MAVLink
         /// <param name="srcePort"></param>
         public MavLinkManager()//string server_address = "192.0.0.1", int port = 11000)
         {
-            MessageFactories = new Dictionary<byte, MavLinkStructFactory>();
+            MessageFactories = new System.Collections.Concurrent.ConcurrentDictionary<MAVLINK_MSG_ID, MavLinkStructFactory>();
+
+            //**TODO: listen for autopilot version msg
         }
 
         /// <summary>
@@ -421,6 +417,8 @@ namespace MAVLink
 
                 Close();//try to close the port
                 MessageFactories.Clear();//remove event factories, allow mem to reclaim, and prevent rogue read thread.
+
+
             }
             else
             {
@@ -440,6 +438,13 @@ namespace MAVLink
         #endregion
 
         #region Message event Factories (raise Message events)
+
+        private void RaiseAutoPilotVersion(byte[] buffer)
+        {
+            myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
+                                                ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, 5),
+                                                buffer));
+        }
 
         /// <summary>
         /// 
@@ -663,6 +668,8 @@ namespace MAVLink
             //myPort.Close();
             myReadStream?.Close();
             myReadStream?.Dispose();
+
+
         }
 
         /// <summary>
@@ -686,13 +693,12 @@ namespace MAVLink
 
             myReadStream = telemetryStream;
 
-            //re-create the Rx thread;
+            //create the Rx thread;
             ReadThreadFactory();
 
-
-            //myReadThread.Start();
-            //myReadTask.Start();
+            //set another timer to expire and stop the version request after ~few secs (assume that the AP is v 1.0 if no response)
         }
+
 
         /// <summary>
         /// Stops reading from the port, and the events that the worker thread raise.
@@ -706,6 +712,9 @@ namespace MAVLink
             myReadStream?.Close();
 
             sw.Stop();
+
+            //reset to Mav1.0?
+            this.MavlinkWireVersion = MavlinkWireVersion.Mavlink10;
         }
 
         #region Rx Threading
@@ -840,13 +849,15 @@ namespace MAVLink
                                                 + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
                             Debug.WriteLine($"sequence #: {packetBuff[1]}");
 #endif
-                if (MessageFactories.ContainsKey(packetBuff[4]))
+                var msgbuff = packetBuff;
+                Task.Run(() =>
                 {
-                    var msgbuff = packetBuff;
-                    Task.Run(() => MessageFactories[msgbuff[4]](msgbuff));
+                    MavLinkStructFactory fact;
+                    MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[4], out fact);
+                    fact?.Invoke(msgbuff);
+                });
 
-                    // could recycle buffs here (@ end of event task)
-                }
+                // could recycle buffs here (@ end of event task)
             }
             else //bad packet
             {
@@ -892,19 +903,12 @@ namespace MAVLink
         {
             bool validPacket = false;
             int byteCount = 0;
-            const int headerSize = 5;//place to change the header size, and we can use it for reading
             int payloadLen = ReadByte();//read the payload size
             int packSize;
 
             //create buffer the right size.
             //entire packet = headerSize + payload + 2 (crc is +2)
-            packSize = payloadLen + headerSize + 2;
-            //**TODO: re-use buffer to reduce GC!  
-            //**TODO: init one buffer big enough for any possible msg.
-
-            //create buffer the right size.
-            //entire packet = headerSize + payload + 2 (crc is +2)
-            packSize = payloadLen + headerSize + 2;
+            packSize = payloadLen + Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN + 2;
             //**TODO: re-use buffer to reduce GC!  
             //**TODO: init one buffer big enough for any possible msg.
 
@@ -972,10 +976,12 @@ namespace MAVLink
         //    }
         //}
 
-        private bool CheckSubscribers(byte[] packetBuff)
+        private bool CheckSubscribers(MAVLINK_MSG_ID msgID)
         {
-            lock(MessageFactories)
-                return MessageFactories.ContainsKey(packetBuff[4]);
+            //lock(MessageFactories)
+            //    return MessageFactories.ContainsKey(msgID);
+
+            return MessageFactories.ContainsKey(msgID);
         }
 
         /// <summary>
@@ -1096,6 +1102,7 @@ namespace MAVLink
         }
         #endregion
 
+
         /// <summary>
         /// Sends a message per specified MAVLINK_MSG_ID.  Generics used to aid sending correct payload struct
         /// </summary>
@@ -1106,8 +1113,7 @@ namespace MAVLink
         {
             //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
 
-            //if (!myPort.IsOpen) return;
-            if (myReadStream == null) return;
+            if (writeStream == null) return;
 
             int sleep = (int)(1000 * 1f / Hz);
 
@@ -1131,7 +1137,7 @@ namespace MAVLink
                 }
                 catch(Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine("MavLinkManage.SendMsg() serial write error: " + ex);
+                    System.Diagnostics.Debug.WriteLine($"{nameof(MavLinkManager)}.{nameof(SendMsg)} write error: " + ex);
                     //myPort.Close();
                     //myPort.Open();
                 }

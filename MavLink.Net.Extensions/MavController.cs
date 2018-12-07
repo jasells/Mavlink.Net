@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MAVLink;
-
+using Debug = System.Diagnostics.Debug;
 
 namespace MAVLink.Extensions
 {
@@ -42,6 +42,7 @@ namespace MAVLink.Extensions
         //private Thread updateThread;
         //private Task updateTask;
         protected Timer sendRcTimer, hbTimer;
+        private System.Threading.Timer handshakeTimer, handshakeTimeout;
         private bool runUpdateThread;//, running = false;
         private volatile int sleepTime = 50;
         public MavLinkManager LinkManager { get { return myLinkMan; } }
@@ -56,6 +57,7 @@ namespace MAVLink.Extensions
         /// </summary>
         public const ushort RawMin = 1000;
         public const ushort RawMax = 2000;
+        //used to send periodic Autopilot version reqs until timeout or response
 
 
         public ushort Chan1
@@ -137,6 +139,8 @@ namespace MAVLink.Extensions
 
             myLinkMan.HeartBeatRx += HeartBeatRx;
 
+            MavlinkVersionHandshake();
+
             //blocking by default
             missionAckAre = new AutoResetEvent(false);
         }
@@ -164,11 +168,69 @@ namespace MAVLink.Extensions
             myWriteStream?.Close();
             myWriteStream.Dispose();
 
+            handshakeTimer?.Dispose();
+            handshakeTimer = null;
+
             myLinkMan = null;//remove ref
         }
 
         #endregion
 
+
+        #region MavlinkVersion handskae
+
+        private void MavlinkVersionHandshake()
+        {
+            myLinkMan.AutopilotVersionRx += AutopilotVersionRx;
+
+            //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
+            //
+            if (handshakeTimer == null)
+                handshakeTimer = new Timer(RequestAutoPilotVersion, null, 100, 500);
+
+            if (handshakeTimeout == null)
+                handshakeTimeout = new Timer(StopVersionReq, null, 10*1000, Timeout.Infinite);//only call once
+        }
+
+        private void StopVersionReq(object state)
+        {
+            Debug.WriteLine("**************Ending Autopilot version request****************");
+            handshakeTimer?.Dispose();
+            handshakeTimer = null;
+        }
+
+        private void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
+        {
+            //stop requesting 
+            myLinkMan.AutopilotVersionRx -= AutopilotVersionRx;
+
+            handshakeTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+
+            bool mav2 = false;
+
+            Debug.WriteLine($"Rx {nameof(mavlink_autopilot_version_t)}");
+            Debug.WriteLine($"Mavlink v2: {mav2 = msg.MavLinkMessage.capabilities.HasFlag(MAV_PROTOCOL_CAPABILITY.MAVLINK2)}");
+            Debug.WriteLine($"Autopilot v: {msg.MavLinkMessage.flight_sw_version}");
+
+            if (mav2)
+                myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20;
+            else
+                myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
+        }
+
+        /// <summary>
+        /// needs to go in controller
+        /// </summary>
+        /// <param name="state"></param>
+        private void RequestAutoPilotVersion(object state)
+        {
+            //**TODO: Should I make a Send20, or set a flag?
+            myLinkMan.SendMsg<mavlink_autopilot_version_request_t>(myWriteStream,
+                                                        MAVLINK_MSG_ID.AUTOPILOT_VERSION_REQUEST,
+                                                        new mavlink_autopilot_version_request_t());
+        }
+
+        #endregion
 
         private volatile bool TakeControlCalled = false;
         /// <summary>
@@ -261,6 +323,9 @@ namespace MAVLink.Extensions
             mySysState = ((HeartbeatEventArgs)msg).system_status;
         }
 
+
+
+
         /// <summary>
         /// launches from ground to give alt (m)
         /// </summary>
@@ -296,14 +361,6 @@ namespace MAVLink.Extensions
             myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
-        /// <summary>
-        /// Forces an immediate update using the values vurrently set.
-        /// </summary>
-        public void DoAtomicUpdate()
-        {
-            //sendBlocker.Set();//release the send thread's block to send one update, even if not scheduled to do so now.
-            throw new NotImplementedException();
-        }
 
         private Task ReleaseTask;
         virtual public void ReleaseControlAsync()
@@ -384,6 +441,11 @@ namespace MAVLink.Extensions
         /// <param name="startStop"></param>
         private void RequestDatastream(MAVLink.MAV_DATA_STREAM id, int hzrate, bool start)
         {
+            //var interval = new mavlink_command_int_t()
+            //{
+            //    command = (ushort)MAV_CMD.SET_MESSAGE_INTERVAL,
+            //    param1 = (int)id,
+            //};
             mavlink_request_data_stream_t req = new mavlink_request_data_stream_t();
             req.target_system = rcSetVals.target_system;
             req.target_component = rcSetVals.target_component;

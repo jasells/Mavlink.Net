@@ -10732,7 +10732,7 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 		/// <summary>Bitmap of capabilities MAV_PROTOCOL_CAPABILITY  bitmask</summary>
 		[Units("")]
 		[Description("Bitmap of capabilities")]
-		public  /*MAV_PROTOCOL_CAPABILITY*/ulong capabilities;
+		public  MAV_PROTOCOL_CAPABILITY /*ulong*/ capabilities;
 			/// <summary>UID if provided by hardware (see uid2)   </summary>
 		[Units("")]
 		[Description("UID if provided by hardware (see uid2)")]
