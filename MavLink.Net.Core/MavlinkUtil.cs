@@ -12,6 +12,24 @@ namespace MAVLink
     /// </summary>
     public static class MavlinkUtil
     {
+        public static Type GetNativeType(this MAVLink.MAV_PARAM_TYPE paramType)
+        {
+            Type t;
+
+            switch (paramType)
+            {
+                case MAVLink.MAV_PARAM_TYPE.INT32:
+                    t = typeof(int);
+                    break;
+                case MAVLink.MAV_PARAM_TYPE.REAL32:
+                default:
+                    t = typeof(float);
+                    break;
+            }
+
+            return t;
+        }
+
         /// <summary>
         /// Create a new mavlink packet object from a byte array as recieved over mavlink
         /// Endianess will be detetected using packet inspection

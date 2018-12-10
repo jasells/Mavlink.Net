@@ -421,5 +421,41 @@ namespace MAVLink.Extensions
 
             await Task.Delay(100).ContinueWith(t => EndMissionWaypoints());
         }
+
+        protected override void RequestMavlink20(int timeout = 1000)
+        {
+            handshakeTimeout.Change(500, Timeout.Infinite);//reset the timeout
+
+            //for arduPilot, the mavlink version is a param, per link (serial port).
+            //we will request the param for the default (telem) port = 1
+
+            var pReq = new MAVLink.mavlink_param_request_read_t()
+            {
+                target_component = ComponetID,
+                target_system = SystemID,
+                param_id = new byte[16],
+                param_index = -1, //force use of ID in AP
+            };
+
+            UTF8Encoding.UTF8.GetBytes("SERIAL1_PROTOCOL").CopyTo(pReq.param_id, 0);
+
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
+
+            //try to set the param
+            var PSet = new mavlink_param_set_t()
+            {
+                param_id = pReq.param_id,
+                target_component = pReq.target_component,
+                target_system = pReq.target_system,
+                param_type = (byte)MAV_PARAM_TYPE.UINT8,
+                param_value = 2.0f
+            };
+
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_SET, PSet, format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
+
+            //read again
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq, format:Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
+
+        }
     }
 }

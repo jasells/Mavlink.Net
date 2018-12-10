@@ -48,7 +48,7 @@ namespace MAVLink
         /// </summary>
         public float LinkQuality { get { return 100-(100f * badPackets / packetcount); } }
 
-        public MavlinkWireVersion MavlinkWireVersion { get; set; }
+        public MavlinkWireVersion MavlinkWireVersion { get; set; } = MavlinkWireVersion.Mavlink10;
 
         /// <summary>
         /// 
@@ -349,6 +349,22 @@ namespace MAVLink
         }
         private event MavLinkMessageHandler<mavlink_autopilot_version_t> myAutopilotVersionRx;
 
+
+        public event MavLinkMessageHandler<mavlink_param_value_t> ParameterRx
+        {
+            add
+            {
+                myParamRx += value;
+
+                if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.PARAM_VALUE))
+                    MessageFactories.TryAdd(MAVLINK_MSG_ID.PARAM_VALUE,
+                                    new MavLinkStructFactory(this.RaiseParamRx));
+            }
+            remove { myParamRx -= value; }
+        }
+
+        private event MavLinkMessageHandler<mavlink_param_value_t> myParamRx;
+
         #endregion
 
         #region private vars
@@ -438,6 +454,13 @@ namespace MAVLink
         #endregion
 
         #region Message event Factories (raise Message events)
+
+        private void RaiseParamRx(byte[] buffer)
+        {
+            myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
+                                                ByteArrayToStructure<mavlink_param_value_t>(buffer, 5),
+                                                buffer));
+        }
 
         private void RaiseAutoPilotVersion(byte[] buffer)
         {
@@ -779,14 +802,13 @@ namespace MAVLink
                     peak = ReadByte();
 
                     //check mav1.0
-                    if (peak == MavStartByte)
+                    if (/*MavlinkWireVersion == MavlinkWireVersion.Mavlink10 &&*/ peak == MavStartByte)
                     {
                         validPacketFound = ReadMav10Packet();
 
-                        //**TODO: try/init 2.0 handshake here?
                     }
                     //else check Mav2.0 
-                    else if (peak == MavStartByte20)
+                    else if (/*MavlinkWireVersion == MavlinkWireVersion.Mavlink20 &&*/ peak == MavStartByte20)
                     {
                         validPacketFound = ReadMav20Packet();
                     }
@@ -830,7 +852,108 @@ namespace MAVLink
 
         private bool ReadMav20Packet()
         {
-            throw new NotImplementedException();
+            bool valid = false;
+            byte[] packetBuff;
+
+            if (FinishMav20(out packetBuff))
+            {
+                ++packetcount;
+                valid = true;
+                //raise msg events here. (we have a good packet)
+#if DEBUG_PRINT
+                            //lock (this)
+                                System.Diagnostics.Debug.WriteLine("got msg : "
+                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
+                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
+#endif
+                var msgbuff = packetBuff;
+                Task.Run(() =>
+                {
+                    MavLinkStructFactory fact;
+                    var msgID = (MAVLink.MAVLINK_MSG_ID)((packetBuff[8] << 16) + (packetBuff[7] << 8) + packetBuff[6]);
+
+                    Debug.WriteLine($"got msg (v2.0): {msgID}");
+                    MessageFactories.TryGetValue(msgID, out fact);
+                    fact?.Invoke(msgbuff);
+                });
+
+                // could recycle buffs here (@ end of event task)
+            }
+            else //bad packet
+            {
+                valid = false;
+
+                //need to resync start of new packet in current buffer!
+                fragBuf = packetBuff.SkipWhile(b => b != MavStartByte20).ToArray();
+                iFrag = 0;
+                lenFrag = fragBuf.Length;
+#if DEBUG_PRINT
+                            lock (this)//sync debug output
+                            {
+                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
+                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
+                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
+                            }
+#endif
+            }//end found start byte 
+             //    }
+             //}//release lock
+#if DEBUG_PRINT
+                        //else
+                        //{
+                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
+                        //    {
+                        //        // this is a 3dr radio rssi packet
+                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
+
+                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
+                        //    {
+                        //        //++badPackets;//undefined msg type!
+                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
+                        //                                        + packetBuff[4].ToString());
+                        //    }
+                        //}
+#endif
+            return valid;
+        }
+
+        private bool FinishMav20(out byte[] packetBuff)
+        {
+            bool validPacket = false;
+            int byteCount = 0;
+            int payloadLen = ReadByte();//read the payload size
+            int packSize;
+
+            //create buffer the right size.
+            //entire packet = headerSize + payload + 2 (crc is +2)
+            packSize = payloadLen + Constants.MAVLINK_CORE_HEADER_LEN + 2;
+            //**TODO: re-use buffer to reduce GC!  
+            //**TODO: init one buffer big enough for any possible msg.
+
+            packetBuff = new byte[packSize];//+ 1 for start byte
+
+            //store the length val in the buffer
+            packetBuff[0] = (byte)payloadLen;
+
+            //read the rest of the packet
+            byteCount = Read(packetBuff, 1, packSize - 1);
+            totalBytesRx += (uint)byteCount;
+            var msgID = (MAVLink.MAVLINK_MSG_ID)((packetBuff[8] << 16) + (packetBuff[7] << 8) + packetBuff[6]);
+
+            try
+            {
+                validPacket = packetBuff.crc_validate(msgID, packSize - 2);
+                //validPacket = crc_validate(packetBuff, packSize - 2);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"error validating mav1.0: {ex}");
+                Debug.WriteLine($"msgID: {msgID}");
+            }
+
+            return validPacket;
         }
 
         private bool ReadMav10Packet()
@@ -853,6 +976,7 @@ namespace MAVLink
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
+                    Debug.WriteLine($"get msg: {(MAVLINK_MSG_ID)msgbuff[4]}");
                     MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[4], out fact);
                     fact?.Invoke(msgbuff);
                 });
@@ -862,6 +986,7 @@ namespace MAVLink
             else //bad packet
             {
                 valid = false;
+                Debug.WriteLine($"bad msg: {(MAVLINK_MSG_ID)packetBuff[4]}");
 
                 //need to resync start of new packet in current buffer!
                 fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
@@ -923,7 +1048,7 @@ namespace MAVLink
 
             try
             {
-                validPacket = packetBuff.crc_validate(packSize - 2);
+                validPacket = packetBuff.crc_validate((MAVLINK_MSG_ID)packetBuff[4], packSize - 2);
                 //validPacket = crc_validate(packetBuff, packSize - 2);
             }
             catch(Exception ex)
@@ -1109,7 +1234,7 @@ namespace MAVLink
         /// <typeparam name="TMavStruct"></typeparam>
         /// <param name="msgId"></param>
         /// <param name="payload"></param>
-        public async void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20) where TMavStruct: struct
+        public async void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20, MavlinkWireVersion format = MavlinkWireVersion.Mavlink10) where TMavStruct: struct
         {
             //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
 
@@ -1120,16 +1245,28 @@ namespace MAVLink
             //get the packet ( we need a local ref to the array for length)
             //**TODO: need to increment the msg sends for the sequence num.?
             //byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
-            byte[] packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
+
+            byte[] packet;
+
+            if (format == MavlinkWireVersion.Mavlink10)
+                packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
+            else
+                packet = payload.GenPacket20<TMavStruct>(msgId, sequence++);
+
 
             for (int i = 0; i < sendCount; ++i, ++totalSends)
             {
-                if(i>0)
-                    //Thread.Sleep(sleep);//only sleep if we're repeating, else return to caller
+                if (i > 0)
+                {
                     await Task.Delay(TimeSpan.FromMilliseconds(sleep)).ConfigureAwait(false);
+                    //assumes v 1.0
+                    packet[2] = sequence++;
+                }
                 try
                 {
                     //**TODO: fix this mess!
+
+                    Debug.WriteLine($"sending {format} format msg: {msgId}");
 
                     //lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
                     writeStream.Write(packet, 0, packet.Length);
@@ -1138,13 +1275,11 @@ namespace MAVLink
                 catch(Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"{nameof(MavLinkManager)}.{nameof(SendMsg)} write error: " + ex);
-                    //myPort.Close();
-                    //myPort.Open();
                 }
             }
         }
         private uint totalSends = 0x0;
-        private byte sequence = 0x0;
+        private volatile byte sequence = 0x0;
 
         /// <summary>
         /// Create a new mavlink packet object from a byte array as recieved over mavlink

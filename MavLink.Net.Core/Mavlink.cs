@@ -797,9 +797,12 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 		GET_MESSAGE_INTERVAL=510, 
 		///<summary> Set the interval between messages for a particular MAVLink message ID. This interface replaces REQUEST_DATA_STREAM |The MAVLink message ID| The interval between two messages, in microseconds. Set to -1 to disable and 0 to request default rate.|  </summary>
 		[Description("Set the interval between messages for a particular MAVLink message ID. This interface replaces REQUEST_DATA_STREAM")]
-		SET_MESSAGE_INTERVAL=511, 
-		///<summary> Request autopilot capabilities |1: Request autopilot version| Reserved (all remaining params)|  </summary>
-		[Description("Request autopilot capabilities")]
+		SET_MESSAGE_INTERVAL=511,
+        ///<summary> Request protocol version |1: Request supported protocol versions by all nodes| Reserved (all remaining params)|  </summary>
+        [Description("Request autopilot protocol version")]
+        REQUEST_PROTOCOL_VERSION = 519,
+        ///<summary> Request autopilot capabilities |1: Request autopilot version| Reserved (all remaining params)|  </summary>
+        [Description("Request autopilot capabilities")]
 		REQUEST_AUTOPILOT_CAPABILITIES=520, 
 		///<summary> Request camera information (CAMERA_INFORMATION). |0: No action 1: Request camera capabilities| Reserved (all remaining params)|  </summary>
 		[Description("Request camera information (CAMERA_INFORMATION).")]

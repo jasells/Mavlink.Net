@@ -10,7 +10,7 @@ namespace MAVLink.Extensions
     /// <summary>
     /// Provides interface for controlling a MAV via MavLink data link.
     /// </summary>
-    public class MavController : IDisposable
+    abstract public class MavController : IDisposable
     {
         /// <summary>
         /// indicates whether the controller is sending control signals to the UAV
@@ -42,7 +42,7 @@ namespace MAVLink.Extensions
         //private Thread updateThread;
         //private Task updateTask;
         protected Timer sendRcTimer, hbTimer;
-        private System.Threading.Timer handshakeTimer, handshakeTimeout;
+        protected System.Threading.Timer handshakeTimer, handshakeTimeout;
         private bool runUpdateThread;//, running = false;
         private volatile int sleepTime = 50;
         public MavLinkManager LinkManager { get { return myLinkMan; } }
@@ -139,6 +139,20 @@ namespace MAVLink.Extensions
 
             myLinkMan.HeartBeatRx += HeartBeatRx;
 
+            myLinkMan.ParameterRx += (e) =>
+                {
+                    var p = (e as MavLink.Net.Core.Parameter);// new MavLink.Net.Core.Parameter(e.MavLinkMessage);
+                    //var p = new MavLink.Net.Core.Parameter(e.MavLinkMessage);
+
+                    if (p.Name.Contains("STAT_RUNTIME"))
+                    {
+                        float t = p.RawVal;
+                    }
+
+                    //see any params sent
+                    Debug.WriteLine($"got Param { p.Name } index:[{ p.Index }] valType[{p.ParameterType}] rawval:[{p.RawVal}] nativeVal:[{p.Value}] paramCount:[{p.ParameterCount}]");
+                };
+
             MavlinkVersionHandshake();
 
             //blocking by default
@@ -177,9 +191,14 @@ namespace MAVLink.Extensions
         #endregion
 
 
-        #region MavlinkVersion handskae
+        #region MavlinkVersion handshake
 
-        private void MavlinkVersionHandshake()
+        /// <summary>
+        /// true if handshake process completed....
+        /// </summary>
+        protected bool mav20Supported = false;
+
+        virtual protected void MavlinkVersionHandshake()
         {
             myLinkMan.AutopilotVersionRx += AutopilotVersionRx;
 
@@ -197,9 +216,37 @@ namespace MAVLink.Extensions
             Debug.WriteLine("**************Ending Autopilot version request****************");
             handshakeTimer?.Dispose();
             handshakeTimer = null;
+
+            ////make sure we fall back to 1.0 if handshake fails
+            //if (!mav20Supported)
+            //    myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
         }
 
-        private void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
+        protected virtual void RequestMavlink20(int timeout = 1000)
+        {
+            MavLinkManager.MavLinkMessageHandler<MAVLink.mavlink_command_ack_t> ack = null;
+
+            ack = new MavLinkManager.MavLinkMessageHandler<MAVLink.mavlink_command_ack_t>((e) =>
+            {
+                if (e.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
+                {
+                    mav20Supported = e.MavLinkMessage.result == (int)MAV_CMD_ACK.OK;
+                    //stop handling the ack CB
+                    myLinkMan.CmdAckRx -= ack;
+
+                    Debug.WriteLine($"got CMD_ACK : {(MAV_CMD)e.MavLinkMessage.command}, result: {(MAV_CMD_ACK)e.MavLinkMessage.result}");
+                }
+            });
+
+            myLinkMan.CmdAckRx += ack;
+
+            RequestProtocolVersion();
+
+            //reset timeout @ 1 sec
+            handshakeTimeout.Change(timeout, Timeout.Infinite);
+        }
+
+        virtual protected void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
         {
             //stop requesting 
             myLinkMan.AutopilotVersionRx -= AutopilotVersionRx;
@@ -212,10 +259,32 @@ namespace MAVLink.Extensions
             Debug.WriteLine($"Mavlink v2: {mav2 = msg.MavLinkMessage.capabilities.HasFlag(MAV_PROTOCOL_CAPABILITY.MAVLINK2)}");
             Debug.WriteLine($"Autopilot v: {msg.MavLinkMessage.flight_sw_version}");
 
-            if (mav2)
-                myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20;
-            else
-                myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
+            //if (mav2)
+            //    myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20;
+            //else
+            //    myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
+
+            if(mav2 )//&& myLinkMan.MavlinkWireVersion != Mavlink.Net.Core.MavlinkWireVersion.Mavlink20)//request format v2
+            {
+                RequestMavlink20();
+            }
+        }
+
+        public void RequestProtocolVersion(Mavlink.Net.Core.MavlinkWireVersion format = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20)
+        {
+            myLinkMan.MavlinkWireVersion = format;
+
+            //send the protocol version cmd
+            var cmd = new mavlink_command_int_t()
+            {
+                command = (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION,
+                param1 = 1,
+            };
+
+            myLinkMan.SendMsg<mavlink_command_int_t>(myWriteStream, 
+                                                    MAVLINK_MSG_ID.COMMAND_INT, 
+                                                    cmd, 
+                                                    format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
         }
 
         /// <summary>
@@ -480,7 +549,7 @@ namespace MAVLink.Extensions
 
         private void HbTimerTick(object state)
         {
-            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);
+            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb, format:myLinkMan.MavlinkWireVersion);
         }
 
         public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck

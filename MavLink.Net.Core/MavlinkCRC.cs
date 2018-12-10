@@ -69,9 +69,9 @@ namespace MAVLink
         /// <param name="expectedCrcVal"></param>
         /// <returns>false if lenth less than 1 </returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public static bool crc_validate(this byte[] pBuffer, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
+        public static bool crc_validate(this byte[] pBuffer, MAVLINK_MSG_ID msgID, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
         {
-            var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
+            //var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
 
             if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), msgID))
                 return false;
@@ -94,7 +94,7 @@ namespace MAVLink
 
             //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
             // include the 'secret' crc val for validation
-            crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
+            crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == (uint)msgID).crc, crcTmp);
 
             //I don't know what this bitmask is for... only checking lower byte?
             //crc bytes are reversed!!!!
