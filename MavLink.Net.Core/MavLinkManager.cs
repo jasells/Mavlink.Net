@@ -59,15 +59,15 @@ namespace MAVLink
                 myVersion = value;
 
                 if (myVersion == MavlinkWireVersion.Mavlink20)
-                    myPayloadIndex = 9;//start-byte exclusive
+                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN;//start-byte exclusive
                 else
-                    myPayloadIndex = 5;
+                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN;
             }
         }
 
         private MavlinkWireVersion myVersion = MavlinkWireVersion.Mavlink10;
 
-        private volatile int myPayloadIndex = 5; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
+        private volatile int myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
 
 
         ///// <summary>
@@ -412,7 +412,7 @@ namespace MAVLink
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private delegate void MavLinkStructFactory(byte[] buffer);//, out object MavStruct);
+        private delegate void MavLinkStructFactory(byte[] buffer, MavlinkWireVersion version);//, out object MavStruct);
 
         /// <summary>
         /// Holds refs to the different event raising methods, and ensures that the MessageID
@@ -496,27 +496,27 @@ namespace MAVLink
 
         //**TODO: create a method for correct header size.... 1.0 vs. 2.0
 
-        private void RaiseParamRx(byte[] buffer)
+        private void RaiseParamRx(byte[] buffer, MavlinkWireVersion version)
         {
             myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
                                                 ByteArrayToStructure<mavlink_param_value_t>(buffer, myPayloadIndex),
                                                 buffer,
-                                                myVersion));
+                                                version));
         }
 
-        private void RaiseAutoPilotVersion(byte[] buffer)
+        private void RaiseAutoPilotVersion(byte[] buffer, MavlinkWireVersion version)
         {
             myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
                                                 ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, myPayloadIndex),
                                                 buffer,
-                                                myVersion));
+                                                version));
         }
 
         /// <summary>
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseMissionAck(byte[] buffer)
+        private void RaiseMissionAck(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myMissionAckRx != null)
@@ -526,7 +526,7 @@ namespace MAVLink
                 mavlink_mission_ack_t MavStruct =
                                             ByteArrayToStructure<mavlink_mission_ack_t>(buffer, myPayloadIndex);
 
-                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer, myVersion));
+                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -534,7 +534,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseScaledImuRx(byte[] buffer)
+        private void RaiseScaledImuRx(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myScaledImuRx != null)
@@ -544,7 +544,7 @@ namespace MAVLink
                 mavlink_scaled_imu_t MavStruct =
                                             ByteArrayToStructure<mavlink_scaled_imu_t>(buffer, myPayloadIndex);
 
-                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer, myVersion));
+                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -552,7 +552,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseRcRawChanRx(byte[] buffer)
+        private void RaiseRcRawChanRx(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myRcRawChanRx != null)
@@ -562,7 +562,7 @@ namespace MAVLink
                 mavlink_rc_channels_raw_t MavStruct = 
                                             ByteArrayToStructure<mavlink_rc_channels_raw_t>(buffer, myPayloadIndex);
 
-                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer, myVersion));
+                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -570,7 +570,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseVfrHud(byte[] buffer)
+        private void RaiseVfrHud(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myVfrHUDRx != null)
@@ -579,7 +579,7 @@ namespace MAVLink
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_vfr_hud_t MavStruct = ByteArrayToStructure<mavlink_vfr_hud_t>(buffer, myPayloadIndex);
 
-                myVfrHUDRx(new VfrHudEventArgs(MavStruct, buffer, myVersion));
+                myVfrHUDRx(new VfrHudEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -587,7 +587,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseCmdAck(byte[] buffer)
+        private void RaiseCmdAck(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myCmdAckRx != null)
@@ -597,7 +597,7 @@ namespace MAVLink
                 mavlink_command_ack_t MavStruct =
                                 ByteArrayToStructure<mavlink_command_ack_t>(buffer, myPayloadIndex);
 
-                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer, myVersion));
+                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -605,7 +605,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSensorOffsets(byte[] buffer)
+        private void RaiseSensorOffsets(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.mySensorOffsetsRx != null)
@@ -615,7 +615,7 @@ namespace MAVLink
                 mavlink_sensor_offsets_t MavStruct =
                                 ByteArrayToStructure<mavlink_sensor_offsets_t>(buffer, myPayloadIndex);
 
-                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer, myVersion));
+                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -623,7 +623,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseAttitude(byte[] buffer)
+        private void RaiseAttitude(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myAttitudeRx != null)
@@ -633,7 +633,7 @@ namespace MAVLink
                 mavlink_attitude_t MavStruct =
                                 ByteArrayToStructure<mavlink_attitude_t>(buffer, myPayloadIndex);
 
-                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer, myVersion));
+                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -642,7 +642,7 @@ namespace MAVLink
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private void RaiseHeartbeat(byte[] buffer)//, out object MavStruct)
+        private void RaiseHeartbeat(byte[] buffer, MavlinkWireVersion version)//, out object MavStruct)
         {
             //raise the event
             if (this.myHeartBeatRx != null)
@@ -652,7 +652,7 @@ namespace MAVLink
                 MAVLink.mavlink_heartbeat_t MavStruct =
                                         ByteArrayToStructure<MAVLink.mavlink_heartbeat_t>(buffer, myPayloadIndex);
 
-                var hb = new HeartbeatEventArgs(MavStruct, buffer, myVersion);
+                var hb = new HeartbeatEventArgs(MavStruct, buffer, version);
                 myHeartBeatRx(hb);
             }
         }
@@ -661,7 +661,7 @@ namespace MAVLink
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSysStatus(byte[] buffer)
+        private void RaiseSysStatus(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -670,7 +670,7 @@ namespace MAVLink
                 MAVLink.mavlink_sys_status_t MavStruct = 
                                             ByteArrayToStructure<mavlink_sys_status_t>(buffer, myPayloadIndex);
 
-                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer, myVersion));
+                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -678,7 +678,7 @@ namespace MAVLink
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsStatus(byte[] buffer)
+        private void RaiseGpsStatus(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myGpsStatusRx != null)
@@ -687,7 +687,7 @@ namespace MAVLink
                 MAVLink.mavlink_gps_status_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_status_t>(buffer, myPayloadIndex);
 
-                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer, myVersion));
+                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -695,7 +695,7 @@ namespace MAVLink
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsRawInt(byte[] buffer)
+        private void RaiseGpsRawInt(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.myGpsRawIntRx != null)
@@ -704,7 +704,7 @@ namespace MAVLink
                 MAVLink.mavlink_gps_raw_int_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, myPayloadIndex);
 
-                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer, myVersion));
+                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer, version));
             }
         }
 
@@ -712,7 +712,7 @@ namespace MAVLink
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseStatusTxt(byte[] buffer)
+        private void RaiseStatusTxt(byte[] buffer, MavlinkWireVersion version)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -721,7 +721,7 @@ namespace MAVLink
                 MAVLink.mavlink_statustext_t MavStruct =
                                             ByteArrayToStructure<mavlink_statustext_t>(buffer, myPayloadIndex);
 
-                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer, myVersion));
+                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer, version));
             }
         }
         #endregion 
@@ -886,22 +886,19 @@ namespace MAVLink
             {
                 ++packetcount;
                 valid = true;
-                //raise msg events here. (we have a good packet)
-#if DEBUG_PRINT
-                            //lock (this)
-                                System.Diagnostics.Debug.WriteLine("got msg : "
-                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
-                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
-#endif
+
                 var msgbuff = packetBuff;
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
                     var msgID = (MAVLink.MAVLINK_MSG_ID)((packetBuff[8] << 16) + (packetBuff[7] << 8) + packetBuff[6]);
 
+#if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
+                    Debug.WriteLine($"sequence #: {packetBuff[4]}");
+#endif
                     MessageFactories.TryGetValue(msgID, out fact);
-                    fact?.Invoke(msgbuff);
+                    fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink20);
                 });
 
                 // could recycle buffs here (@ end of event task)
@@ -914,35 +911,8 @@ namespace MAVLink
                 fragBuf = packetBuff.SkipWhile(b => b != MavStartByte20).ToArray();
                 iFrag = 0;
                 lenFrag = fragBuf.Length;
-#if DEBUG_PRINT
-                            lock (this)//sync debug output
-                            {
-                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
-                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
-                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
-                            }
-#endif
-            }//end found start byte 
-             //    }
-             //}//release lock
-#if DEBUG_PRINT
-                        //else
-                        //{
-                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
-                        //    {
-                        //        // this is a 3dr radio rssi packet
-                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
+            }
 
-                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
-                        //    {
-                        //        //++badPackets;//undefined msg type!
-                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
-                        //}
-#endif
             return valid;
         }
 
@@ -967,12 +937,14 @@ namespace MAVLink
             //read the rest of the packet
             byteCount = Read(packetBuff, 1, packSize - 1);
             totalBytesRx += (uint)byteCount;
-            var msgID = (MAVLink.MAVLINK_MSG_ID)((packetBuff[8] << 16) + (packetBuff[7] << 8) + packetBuff[6]);
+            var msgID = (MAVLink.MAVLINK_MSG_ID)
+                        ( packetBuff[6]
+                        + packetBuff[7] << 8
+                        + packetBuff[8] << 16);
 
             try
             {
                 validPacket = packetBuff.crc_validate(msgID, packSize - 2);
-                //validPacket = crc_validate(packetBuff, packSize - 2);
             }
             catch (Exception ex)
             {
@@ -992,32 +964,43 @@ namespace MAVLink
             {
                 ++packetcount;
                 valid = true;
-                //raise msg events here. (we have a good packet)
-#if DEBUG_PRINT
-                            //lock (this)
-                                System.Diagnostics.Debug.WriteLine("got msg : "
-                                                + ((MAVLink.MAVLINK_MSG_ID)packetBuff[4]).ToString());
-                            Debug.WriteLine($"sequence #: {packetBuff[1]}");
-#endif
+
                 var msgbuff = packetBuff;
 
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
-                    Debug.WriteLine($"got msg (v.1.0): {(MAVLINK_MSG_ID)msgbuff[4]}");
+#if DEBUG_PRINT
+                    Debug.WriteLine($"got msg (v1.0): {(MAVLINK_MSG_ID)msgbuff[4]}");
+                    Debug.WriteLine($"sequence #: {packetBuff[1]}");
+#endif
                     MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[4], out fact);
-                    fact?.Invoke(msgbuff);
+                    fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink10);
                 });
 
+
+                //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
+                //    {
+                //        // this is a 3dr radio rssi packet
+                //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
+                //                                        + packetBuff[4].ToString());
+                //    }
+
+                //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
+                //    {
+                //        //++badPackets;//undefined msg type!
+                //        System.Diagnostics.Debug.WriteLine("unknown message type: "
+                //                                        + packetBuff[4].ToString());
+                //    }
+
                 //ignore these packets... they will come in MAV1.0 even if AP is using MAV2.0
-                //will need to do somethign else for tracking the version if we want to handle these
-                if (myVersion == MavlinkWireVersion.Mavlink20)
+                //will need to do something else for tracking the version if we want to handle these
+                if (myVersion == MavlinkWireVersion.Mavlink20 
+                    &&
+                    ((MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO_STATUS)
+                        || (MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO)
                 {
-                    if ((MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO
-                        || (MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO_STATUS)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
 
                 // could recycle buffs here (@ end of event task)
@@ -1031,35 +1014,7 @@ namespace MAVLink
                 fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
                 iFrag = 0;
                 lenFrag = fragBuf.Length;
-#if DEBUG_PRINT
-                            lock (this)//sync debug output
-                            {
-                                System.Diagnostics.Debug.WriteLine("bad packet count : " + badPackets);
-                                System.Diagnostics.Debug.WriteLine("bad packet MSG ID : " + (MAVLink.MAVLINK_MSG_ID)packetBuff[4]);
-                                System.Diagnostics.Debug.WriteLine("bad packet raw MSG ID : " + packetBuff[4]);
-                            }
-#endif
-            }//end found start byte 
-             //    }
-             //}//release lock
-#if DEBUG_PRINT
-                        //else
-                        //{
-                        //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
-                        //    {
-                        //        // this is a 3dr radio rssi packet
-                        //        System.Diagnostics.Debug.WriteLine("this is a 3dr radio rssi packet: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
-
-                        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), packetBuff[4]))
-                        //    {
-                        //        //++badPackets;//undefined msg type!
-                        //        System.Diagnostics.Debug.WriteLine("unknown message type: "
-                        //                                        + packetBuff[4].ToString());
-                        //    }
-                        //}
-#endif
+            }
             return valid;
         }
 
@@ -1097,55 +1052,6 @@ namespace MAVLink
             }
 
             return validPacket;
-        }
-
-        //bool crc_validate(byte[] pBuffer, int dataLength, int startIndex = 0)//, ushort expectedCrcVal)//, bool includeStartByte = false)
-        //{
-        //    var msgID = (MAVLink.MAVLINK_MSG_ID)pBuffer[4 + startIndex];
-
-        //    if (!Enum.IsDefined(typeof(MAVLink.MAVLINK_MSG_ID), msgID))
-        //        return false;
-
-
-        //    //get the expected crc val.
-        //    ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength);
-
-        //    //maybe should just return false?
-        //    if (dataLength > pBuffer.Length)
-        //        throw new ArgumentOutOfRangeException("dataLength",
-        //            "length of data is longer than the buffer.");
-
-        //    if (dataLength < 1)
-        //        return false;
-
-        //    //get crc seed value
-
-        //    ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);
-        //    //ushort crcTmp = crc_calculate(pBuffer, dataLength, startIndex);
-
-        //    //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
-        //    // include the 'secret' crc val for validation
-        //    crcTmp = MavlinkCRC.crc_accumulate(MAVLink.Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == pBuffer[startIndex + 4]).crc, crcTmp);
-
-        //    //I don't know what this bitmask is for... only checking lower byte?
-        //    //crc bytes are reversed!!!!
-        //    //if (pBuffer[dataLength] == (crcTmp & 0xff) && pBuffer[dataLength + 1] == (crcTmp >> 8))
-        //    if (expectedCrcVal == crcTmp)
-        //        return true;
-        //    else
-        //    {
-        //        System.Diagnostics.Debug.WriteLine("crc fail.  calc: " + crcTmp + "  Rx: " + expectedCrcVal);
-
-        //        return false;
-        //    }
-        //}
-
-        private bool CheckSubscribers(MAVLINK_MSG_ID msgID)
-        {
-            //lock(MessageFactories)
-            //    return MessageFactories.ContainsKey(msgID);
-
-            return MessageFactories.ContainsKey(msgID);
         }
 
         /// <summary>
@@ -1264,7 +1170,7 @@ namespace MAVLink
 
             return rval;
         }
-        #endregion
+#endregion
 
 
         /// <summary>
