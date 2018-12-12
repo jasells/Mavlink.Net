@@ -938,9 +938,9 @@ namespace MAVLink
             byteCount = Read(packetBuff, 1, packSize - 1);
             totalBytesRx += (uint)byteCount;
             var msgID = (MAVLink.MAVLINK_MSG_ID)
-                        ( packetBuff[6]
-                        + packetBuff[7] << 8
-                        + packetBuff[8] << 16);
+                        (packetBuff[6]
+                        + (packetBuff[7] << 8)
+                        + (packetBuff[8] << 16));
 
             try
             {
