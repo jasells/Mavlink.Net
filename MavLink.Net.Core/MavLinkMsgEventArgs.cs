@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Mavlink.Net.Core;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -14,12 +15,12 @@ namespace MAVLink
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
-        public MissionAckventArgs()
-            : base(new mavlink_mission_ack_t(), new byte[] { 0, 0, 0, 0 })
+        public MissionAckventArgs(MavlinkWireVersion version)
+            : base(new mavlink_mission_ack_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public MissionAckventArgs(mavlink_mission_ack_t imu, byte[] buffer)
-            : base(imu, buffer)
+        public MissionAckventArgs(mavlink_mission_ack_t imu, byte[] buffer, MavlinkWireVersion version)
+            : base(imu, buffer, version)
         { }
 
         //private const float radToDeg = (float)(180 / Math.PI);
@@ -40,12 +41,12 @@ namespace MAVLink
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
-        public ScaledIMUEventArgs()
-            : base(new mavlink_scaled_imu_t(), new byte[] { 0, 0, 0, 0 })
+        public ScaledIMUEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_scaled_imu_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public ScaledIMUEventArgs(mavlink_scaled_imu_t imu, byte[] buffer)
-            : base(imu, buffer)
+        public ScaledIMUEventArgs(mavlink_scaled_imu_t imu, byte[] buffer, MavlinkWireVersion version)
+            : base(imu, buffer, version)
         { }
 
         //private const float radToDeg = (float)(180 / Math.PI);
@@ -90,12 +91,12 @@ namespace MAVLink
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
-        public AttitudeEventArgs()
-            : base(new mavlink_attitude_t(), new byte[] { 0, 0, 0, 0 })
+        public AttitudeEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_attitude_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public AttitudeEventArgs(mavlink_attitude_t attitude, byte[] buffer)
-            : base(attitude, buffer)
+        public AttitudeEventArgs(mavlink_attitude_t attitude, byte[] buffer, MavlinkWireVersion version)
+            : base(attitude, buffer, version)
         {        }
 
         private const float radToDeg = (float)(180 / Math.PI);
@@ -124,12 +125,12 @@ namespace MAVLink
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
-        public RcRawChanEventArgs()
-            : base(new mavlink_rc_channels_raw_t(), new byte[] { 0, 0, 0, 0 })
+        public RcRawChanEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_rc_channels_raw_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public RcRawChanEventArgs(mavlink_rc_channels_raw_t rawChans, byte[] buffer)
-            : base(rawChans, buffer)
+        public RcRawChanEventArgs(mavlink_rc_channels_raw_t rawChans, byte[] buffer, MavlinkWireVersion version)
+            : base(rawChans, buffer, version)
         { }
 
         /// <summary>
@@ -185,12 +186,12 @@ namespace MAVLink
     /// </summary>
     public class CmdAckEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_command_ack_t>
     {
-        public CmdAckEventArgs()
-            : base(new mavlink_command_ack_t(), new byte[] { 0, 0, 0, 0 })
+        public CmdAckEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_command_ack_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public CmdAckEventArgs(mavlink_command_ack_t ack, byte[] buffer)
-            : base(ack, buffer)
+        public CmdAckEventArgs(mavlink_command_ack_t ack, byte[] buffer, MavlinkWireVersion version)
+            : base(ack, buffer, version)
         { }
 
         /// <summary>
@@ -210,12 +211,12 @@ namespace MAVLink
     /// </summary>
     public class SystemStatusEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_sys_status_t>
     {
-        public SystemStatusEventArgs()
-            : base(new mavlink_sys_status_t(),  new byte[] { 0, 0, 0, 0 })
+        public SystemStatusEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_sys_status_t(),  new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public SystemStatusEventArgs(mavlink_sys_status_t status, byte[] buffer)
-            : base(status, buffer)
+        public SystemStatusEventArgs(mavlink_sys_status_t status, byte[] buffer, MavlinkWireVersion version)
+            : base(status, buffer, version)
         {      }
 
         /// <summary>
@@ -246,12 +247,12 @@ namespace MAVLink
     public class HeartbeatEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t>
     {
 
-        public HeartbeatEventArgs()
-            : base(new mavlink_heartbeat_t(),  new byte[] { 0, 0, 0, 0 })
+        public HeartbeatEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_heartbeat_t(),  new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public HeartbeatEventArgs(mavlink_heartbeat_t hb, byte[] buffer)
-            :base(hb, buffer)
+        public HeartbeatEventArgs(mavlink_heartbeat_t hb, byte[] buffer, MavlinkWireVersion version)
+            :base(hb, buffer, version)
         { }
 
         public uint custom_mode { get { return MavLinkMessage.custom_mode; } }
@@ -275,12 +276,12 @@ namespace MAVLink
     public class GpsEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_gps_status_t>
     {
                 
-        public GpsEventArgs()
-            : base(new mavlink_gps_status_t(),  new byte[] { 0, 0, 0, 0 })
+        public GpsEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_gps_status_t(),  new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public GpsEventArgs(mavlink_gps_status_t gps, byte[] buffer)
-            :base(gps, buffer)
+        public GpsEventArgs(mavlink_gps_status_t gps, byte[] buffer, MavlinkWireVersion version)
+            :base(gps, buffer, version)
         { }
 
         public byte satellites_visible { get { return MavLinkMessage.satellites_visible; } }
@@ -341,12 +342,12 @@ namespace MAVLink
             Fix3D = 3
         }
 
-        public GpsRawIntEventArgs()
-            : base(new mavlink_gps_raw_int_t(), new byte[] { 0, 0, 0, 0 })
+        public GpsRawIntEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_gps_raw_int_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public GpsRawIntEventArgs(mavlink_gps_raw_int_t gps, byte[] buffer)
-            : base(gps, buffer)
+        public GpsRawIntEventArgs(mavlink_gps_raw_int_t gps, byte[] buffer, MavlinkWireVersion version)
+            : base(gps, buffer, version)
         { }
 
         /// <summary>
@@ -396,12 +397,12 @@ namespace MAVLink
     /// </summary>
     public class StatusTextEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_statustext_t>
     {
-        public StatusTextEventArgs()
-            : base(new mavlink_statustext_t(), new byte[] { 0, 0, 0, 0 })
+        public StatusTextEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_statustext_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public StatusTextEventArgs(mavlink_statustext_t txt, byte[] buffer)
-            : base(txt, buffer)
+        public StatusTextEventArgs(mavlink_statustext_t txt, byte[] buffer, MavlinkWireVersion version)
+            : base(txt, buffer, version)
         { }
 
         /// <summary>
@@ -424,12 +425,12 @@ namespace MAVLink
     /// </summary>
     public class SensorOffsetsEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_sensor_offsets_t>
     {
-        public SensorOffsetsEventArgs()
-            : base(new mavlink_sensor_offsets_t(), new byte[] { 0, 0, 0, 0 })
+        public SensorOffsetsEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_sensor_offsets_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public SensorOffsetsEventArgs(mavlink_sensor_offsets_t offsets, byte[] buffer)
-            : base(offsets, buffer)
+        public SensorOffsetsEventArgs(mavlink_sensor_offsets_t offsets, byte[] buffer, MavlinkWireVersion version)
+            : base(offsets, buffer, version)
         { }
 
         /// <summary>
@@ -453,12 +454,12 @@ namespace MAVLink
     /// </summary>
     public class VfrHudEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_vfr_hud_t>
     {
-        public VfrHudEventArgs()
-            : base(new mavlink_vfr_hud_t(), new byte[] { 0, 0, 0, 0 })
+        public VfrHudEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_vfr_hud_t(), new byte[] { 0, 0, 0, 0 }, version)
         { }
 
-        public VfrHudEventArgs(mavlink_vfr_hud_t offsets, byte[] buffer)
-            : base(offsets, buffer)
+        public VfrHudEventArgs(mavlink_vfr_hud_t offsets, byte[] buffer, MavlinkWireVersion version)
+            : base(offsets, buffer, version)
         { }
 
         /// <summary>

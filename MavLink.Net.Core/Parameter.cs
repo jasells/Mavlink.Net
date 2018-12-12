@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Mavlink.Net.Core;
 using MAVLink;
 
 namespace MavLink.Net.Core
@@ -38,9 +39,9 @@ namespace MavLink.Net.Core
         public ushort Index { get => MavLinkMessage.param_index; }
 
 
-        public Parameter(MAVLink.mavlink_param_value_t p):this(p, null) {  }
+        public Parameter(MAVLink.mavlink_param_value_t p, MavlinkWireVersion version) :this(p, null, version) {  }
 
-        internal Parameter(MAVLink.mavlink_param_value_t p, byte[] packet):base(p, packet){}
+        internal Parameter(MAVLink.mavlink_param_value_t p, byte[] packet, MavlinkWireVersion version) :base(p, packet, version) {}
 
         //public void Update(MAVLink.mavlink_param_value_t p) { MavLinkMessage = p; }
         public dynamic Value

@@ -48,16 +48,27 @@ namespace MAVLink
         /// </summary>
         public float LinkQuality { get { return 100-(100f * badPackets / packetcount); } }
 
-        public MavlinkWireVersion MavlinkWireVersion { get; protected set; } = MavlinkWireVersion.Mavlink10;
+        public MavlinkWireVersion MavlinkWireVersion
+        {
+            get => MavlinkWireVersion.Mavlink10;
 
-        /// <summary>
-        /// 
-        /// </summary>
-        //public event System.IO.Ports.SerialErrorReceivedEventHandler PortError
-        //{
-        //    add { myPort.ErrorReceived += value; }
-        //    remove { myPort.ErrorReceived -= value; }
-        //}
+            protected set
+            {
+                //Debug.WriteLine($"MavVersion: {value}");
+
+                myVersion = value;
+
+                if (myVersion == MavlinkWireVersion.Mavlink20)
+                    myPayloadIndex = 9;//start-byte exclusive
+                else
+                    myPayloadIndex = 5;
+            }
+        }
+
+        private MavlinkWireVersion myVersion = MavlinkWireVersion.Mavlink10;
+
+        private volatile int myPayloadIndex = 5; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
+
 
         ///// <summary>
         ///// raises a serial port error, if caught internally
@@ -124,7 +135,7 @@ namespace MAVLink
             /// </summary>
             /// <param name="myMsg"></param>
             /// <param name="sourceBuff"> DO NOT INCLUDE start-byte!</param>
-            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff, MavlinkWireVersion version = MavlinkWireVersion.Mavlink10)
+            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff, MavlinkWireVersion version)
             {
                 MavLinkMessage = myMsg;
                 Version = version;
@@ -488,15 +499,17 @@ namespace MAVLink
         private void RaiseParamRx(byte[] buffer)
         {
             myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
-                                                ByteArrayToStructure<mavlink_param_value_t>(buffer, 5),
-                                                buffer));
+                                                ByteArrayToStructure<mavlink_param_value_t>(buffer, myPayloadIndex),
+                                                buffer,
+                                                myVersion));
         }
 
         private void RaiseAutoPilotVersion(byte[] buffer)
         {
             myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
-                                                ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, 5),
-                                                buffer));
+                                                ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, myPayloadIndex),
+                                                buffer,
+                                                myVersion));
         }
 
         /// <summary>
@@ -511,9 +524,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_mission_ack_t MavStruct =
-                                            ByteArrayToStructure<mavlink_mission_ack_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_mission_ack_t>(buffer, myPayloadIndex);
 
-                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer));
+                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -529,9 +542,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_scaled_imu_t MavStruct =
-                                            ByteArrayToStructure<mavlink_scaled_imu_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_scaled_imu_t>(buffer, myPayloadIndex);
 
-                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer));
+                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -547,9 +560,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_rc_channels_raw_t MavStruct = 
-                                            ByteArrayToStructure<mavlink_rc_channels_raw_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_rc_channels_raw_t>(buffer, myPayloadIndex);
 
-                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer));
+                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -564,9 +577,9 @@ namespace MAVLink
             {
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
-                mavlink_vfr_hud_t MavStruct = ByteArrayToStructure<mavlink_vfr_hud_t>(buffer, 5);
+                mavlink_vfr_hud_t MavStruct = ByteArrayToStructure<mavlink_vfr_hud_t>(buffer, myPayloadIndex);
 
-                myVfrHUDRx(new VfrHudEventArgs(MavStruct, buffer));
+                myVfrHUDRx(new VfrHudEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -582,9 +595,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_command_ack_t MavStruct =
-                                ByteArrayToStructure<mavlink_command_ack_t>(buffer, 5);
+                                ByteArrayToStructure<mavlink_command_ack_t>(buffer, myPayloadIndex);
 
-                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer));
+                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -600,9 +613,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_sensor_offsets_t MavStruct =
-                                ByteArrayToStructure<mavlink_sensor_offsets_t>(buffer, 5);
+                                ByteArrayToStructure<mavlink_sensor_offsets_t>(buffer, myPayloadIndex);
 
-                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer));
+                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -618,9 +631,9 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 mavlink_attitude_t MavStruct =
-                                ByteArrayToStructure<mavlink_attitude_t>(buffer, 5);
+                                ByteArrayToStructure<mavlink_attitude_t>(buffer, myPayloadIndex);
 
-                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer));
+                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -637,9 +650,10 @@ namespace MAVLink
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
                 MAVLink.mavlink_heartbeat_t MavStruct =
-                                        ByteArrayToStructure<MAVLink.mavlink_heartbeat_t>(buffer, 5);
+                                        ByteArrayToStructure<MAVLink.mavlink_heartbeat_t>(buffer, myPayloadIndex);
 
-                myHeartBeatRx(new HeartbeatEventArgs(MavStruct, buffer));
+                var hb = new HeartbeatEventArgs(MavStruct, buffer, myVersion);
+                myHeartBeatRx(hb);
             }
         }
 
@@ -654,9 +668,9 @@ namespace MAVLink
             {
                 //call the utility to "cast" the buff to the struct
                 MAVLink.mavlink_sys_status_t MavStruct = 
-                                            ByteArrayToStructure<mavlink_sys_status_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_sys_status_t>(buffer, myPayloadIndex);
 
-                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer));
+                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -671,9 +685,9 @@ namespace MAVLink
             {
                 //call the utility to "cast" the buff to the struct
                 MAVLink.mavlink_gps_status_t MavStruct =
-                                            ByteArrayToStructure<mavlink_gps_status_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_gps_status_t>(buffer, myPayloadIndex);
 
-                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer));
+                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -688,9 +702,9 @@ namespace MAVLink
             {
                 //"cast" the buff to the struct
                 MAVLink.mavlink_gps_raw_int_t MavStruct =
-                                            ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, myPayloadIndex);
 
-                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer));
+                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer, myVersion));
             }
         }
 
@@ -705,9 +719,9 @@ namespace MAVLink
             {
                 //"cast" the buff to the struct
                 MAVLink.mavlink_statustext_t MavStruct =
-                                            ByteArrayToStructure<mavlink_statustext_t>(buffer, 5);
+                                            ByteArrayToStructure<mavlink_statustext_t>(buffer, myPayloadIndex);
 
-                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer));
+                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer, myVersion));
             }
         }
         #endregion 
@@ -805,27 +819,14 @@ namespace MAVLink
         /// </summary>
         private void RunReadThread()
         {
-            //0xFE(254) is the start-packet flag for MAVlink.
-            //const int packetFlag =  0xFE;
             badPackets = 0;
             packetcount = 0;
-            //bool badPack = false;
             ushort badPacksInaRow = 0;
             int peak;
-            //int packSize;
-            //const int headerSize = 5;//place to change the header size, and we can use it for reading
-            byte[] packetBuff = null;
             readThreadExited = false;//flag that the thread has started, but not exited the loop
-            //int byteCount;
-            bool msgHandled = false;
             bool validPacketFound = true;//start as true so we don't count initial sync
-            int msgID = -1;
 
-            //myPort.DiscardInBuffer();//clear the buffer
-            //socket_client.ReadStream.Flush();
-
-            //while (runRxT && myPort.IsOpen)
-            while(runRxT && myReadStream!=null)
+            while (runRxT && myReadStream != null)
             {
                 try
                 {
@@ -869,17 +870,11 @@ namespace MAVLink
                     //**TODO: resume? how do we resume?
                 }
             }
-            //finally
             //before exit...
-            {
-                //make sure that the flag is set in case of exit for exception.
-                runRxT = false;
-                //oldBufLen = 0;
-                //oldBuff = new byte[oldBufLen];//reset the tmp buffer
-                //oldi = oldBufLen;
-                readThreadExited = true;//so we know when the thread is finished
-                System.Diagnostics.Debug.WriteLine("exiting thread: " + myReadTask.Id.ToString()); //Thread.CurrentThread.Name);
-            }
+            //make sure that the flag is set in case of exit for exception.
+            runRxT = false;
+            readThreadExited = true;//so we know when the thread is finished
+            System.Diagnostics.Debug.WriteLine("exiting stream reader thread: " + myReadTask.Id.ToString()); //Thread.CurrentThread.Name);
         }
 
         private bool ReadMav20Packet()
@@ -1005,13 +1000,25 @@ namespace MAVLink
                             Debug.WriteLine($"sequence #: {packetBuff[1]}");
 #endif
                 var msgbuff = packetBuff;
+
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
-                    Debug.WriteLine($"get msg: {(MAVLINK_MSG_ID)msgbuff[4]}");
+                    Debug.WriteLine($"got msg (v.1.0): {(MAVLINK_MSG_ID)msgbuff[4]}");
                     MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[4], out fact);
                     fact?.Invoke(msgbuff);
                 });
+
+                //ignore these packets... they will come in MAV1.0 even if AP is using MAV2.0
+                //will need to do somethign else for tracking the version if we want to handle these
+                if (myVersion == MavlinkWireVersion.Mavlink20)
+                {
+                    if ((MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO
+                        || (MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO_STATUS)
+                    {
+                        return false;
+                    }
+                }
 
                 // could recycle buffs here (@ end of event task)
             }

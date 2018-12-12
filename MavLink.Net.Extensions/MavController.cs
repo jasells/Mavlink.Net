@@ -205,7 +205,7 @@ namespace MAVLink.Extensions
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
             if (handshakeTimeout == null)
-                handshakeTimeout = new Timer(StopVersionReq, null, 10 * 1000, Timeout.Infinite);//only call once
+                handshakeTimeout = new Timer(StopVersionReq, null, 1000, Timeout.Infinite);//only call once
 
             if (handshakeTimer == null)
                 handshakeTimer = new Timer((state) => RequestMavlink20(), null, 50, 300);
@@ -245,7 +245,7 @@ namespace MAVLink.Extensions
             RequestProtocolVersion();
 
             //reset timeout @ 1 sec
-            handshakeTimeout.Change(timeout, Timeout.Infinite);
+            //handshakeTimeout.Change(timeout, Timeout.Infinite);
         }
 
         virtual protected void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
