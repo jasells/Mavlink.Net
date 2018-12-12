@@ -204,11 +204,11 @@ namespace MAVLink.Extensions
 
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
-            if (handshakeTimer == null)
-                handshakeTimer = new Timer(RequestAutoPilotVersion, null, 100, 500);
-
             if (handshakeTimeout == null)
-                handshakeTimeout = new Timer(StopVersionReq, null, 10*1000, Timeout.Infinite);//only call once
+                handshakeTimeout = new Timer(StopVersionReq, null, 10 * 1000, Timeout.Infinite);//only call once
+
+            if (handshakeTimer == null)
+                handshakeTimer = new Timer((state) => RequestMavlink20(), null, 50, 300);
         }
 
         private void StopVersionReq(object state)
@@ -216,6 +216,8 @@ namespace MAVLink.Extensions
             Debug.WriteLine("**************Ending Autopilot version request****************");
             handshakeTimer?.Dispose();
             handshakeTimer = null;
+
+            //doesn't appear to be anything to timeout?
 
             ////make sure we fall back to 1.0 if handshake fails
             //if (!mav20Supported)
@@ -272,8 +274,6 @@ namespace MAVLink.Extensions
 
         public void RequestProtocolVersion(Mavlink.Net.Core.MavlinkWireVersion format = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20)
         {
-            myLinkMan.MavlinkWireVersion = format;
-
             //send the protocol version cmd
             var cmd = new mavlink_command_int_t()
             {
@@ -291,7 +291,7 @@ namespace MAVLink.Extensions
         /// needs to go in controller
         /// </summary>
         /// <param name="state"></param>
-        private void RequestAutoPilotVersion(object state)
+        public void RequestAutoPilotVersion()
         {
             //**TODO: Should I make a Send20, or set a flag?
             myLinkMan.SendMsg<mavlink_autopilot_version_request_t>(myWriteStream,

@@ -424,7 +424,7 @@ namespace MAVLink.Extensions
 
         protected override void RequestMavlink20(int timeout = 1000)
         {
-            handshakeTimeout.Change(500, Timeout.Infinite);//reset the timeout
+            handshakeTimeout.Change(timeout, Timeout.Infinite);//reset the timeout
 
             //for arduPilot, the mavlink version is a param, per link (serial port).
             //we will request the param for the default (telem) port = 1
@@ -450,6 +450,8 @@ namespace MAVLink.Extensions
                 param_type = (byte)MAV_PARAM_TYPE.UINT8,
                 param_value = 2.0f
             };
+
+            System.Diagnostics.Debug.WriteLine($"sending param: {PSet.param_id}, value {PSet.param_value}");
 
             myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_SET, PSet, format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
 

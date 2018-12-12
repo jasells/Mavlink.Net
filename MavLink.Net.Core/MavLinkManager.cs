@@ -48,7 +48,7 @@ namespace MAVLink
         /// </summary>
         public float LinkQuality { get { return 100-(100f * badPackets / packetcount); } }
 
-        public MavlinkWireVersion MavlinkWireVersion { get; set; } = MavlinkWireVersion.Mavlink10;
+        public MavlinkWireVersion MavlinkWireVersion { get; protected set; } = MavlinkWireVersion.Mavlink10;
 
         /// <summary>
         /// 
@@ -89,26 +89,54 @@ namespace MAVLink
             /// <summary>
             /// System Id of msg sender
             /// </summary>
-            public byte SystemID { get { return Packet[2]; } }
+            public byte SystemID { get { return Packet[2 + Offset]; } }
 
             /// <summary>
             /// Component ID of the source of msg on sender
             /// </summary>
-            public byte ComponentID { get { return Packet[3]; } }
+            public byte ComponentID { get { return Packet[3 + Offset]; } }
 
             /// <summary>
             /// For tracking packet drops...
             /// </summary>
-            public byte SequenceNum { get { return Packet[1]; } } 
+            public byte SequenceNum { get { return Packet[1 + Offset]; } } 
+
+            public MavlinkWireVersion Version
+            {
+                get => myVersion;
+
+                internal set
+                {
+                    myVersion = value;
+
+                    if (myVersion == MavlinkWireVersion.Mavlink10)
+                        Offset = 0;
+                    else
+                        Offset = 3;
+                }
+            }
+            private MavlinkWireVersion myVersion;
+
+            protected volatile int Offset;
 
             /// <summary>
             /// 
             /// </summary>
             /// <param name="myMsg"></param>
             /// <param name="sourceBuff"> DO NOT INCLUDE start-byte!</param>
-            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff)
+            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff, MavlinkWireVersion version = MavlinkWireVersion.Mavlink10)
             {
                 MavLinkMessage = myMsg;
+                Version = version;
+
+                //make sure any place holder buffers given are long enough
+                if(sourceBuff == null || sourceBuff.Length < Offset)
+                {
+                    var newBuf = new byte[sourceBuff.Length + Offset];
+                    sourceBuff.CopyTo(newBuf, 0);
+                    sourceBuff = newBuf;
+                }
+
                 Packet = sourceBuff;
             }
 
@@ -454,6 +482,8 @@ namespace MAVLink
         #endregion
 
         #region Message event Factories (raise Message events)
+
+        //**TODO: create a method for correct header size.... 1.0 vs. 2.0
 
         private void RaiseParamRx(byte[] buffer)
         {
@@ -802,15 +832,18 @@ namespace MAVLink
                     peak = ReadByte();
 
                     //check mav1.0
-                    if (/*MavlinkWireVersion == MavlinkWireVersion.Mavlink10 &&*/ peak == MavStartByte)
+                    if (peak == MavStartByte)
                     {
                         validPacketFound = ReadMav10Packet();
 
+                        if (validPacketFound) MavlinkWireVersion = MavlinkWireVersion.Mavlink10;
                     }
                     //else check Mav2.0 
-                    else if (/*MavlinkWireVersion == MavlinkWireVersion.Mavlink20 &&*/ peak == MavStartByte20)
+                    else if (peak == MavStartByte20)
                     {
                         validPacketFound = ReadMav20Packet();
+
+                        if (validPacketFound) MavlinkWireVersion = MavlinkWireVersion.Mavlink20;
                     }
 
                     if (!validPacketFound)
@@ -819,7 +852,6 @@ namespace MAVLink
                         ++badPackets;
                     }
                     else badPacksInaRow = 0;
-
                 }
 
                 catch (Exception ex)
@@ -1247,6 +1279,13 @@ namespace MAVLink
             //byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
 
             byte[] packet;
+
+            //if the dected version is 2.0, use it no matter what is specified in param?
+            if (format != this.MavlinkWireVersion
+                && this.MavlinkWireVersion == MavlinkWireVersion.Mavlink20)
+            {
+                format = MavlinkWireVersion.Mavlink20;
+            }
 
             if (format == MavlinkWireVersion.Mavlink10)
                 packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
