@@ -422,7 +422,7 @@ namespace MAVLink.Extensions
             await Task.Delay(100).ContinueWith(t => EndMissionWaypoints());
         }
 
-        protected override void RequestMavlink20(int timeout = 1000)
+        protected override void RequestMavlink20()
         {
             //handshakeTimeout.Change(timeout, Timeout.Infinite);//reset the timeout
 
@@ -441,23 +441,39 @@ namespace MAVLink.Extensions
 
             myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
 
+            SetMavlinkVersion(Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
+
+            //read again
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
+        }
+
+        /// <summary>
+        /// ArduPilot uses explicit mavlink version parameters, per IO port
+        /// </summary>
+        /// <param name="version"></param>
+        /// <param name="port">the port to which this parameter is mapped (default = 1 is telemetry UART )</param>
+        /// <param name="paramID"></param>
+        public void SetMavlinkVersion(Mavlink.Net.Core.MavlinkWireVersion version,
+                                      byte port = 1)
+        {
+            //**note: this is a fixed size arry in the message, this particular param is exactly right len
+            //var paramID = UTF8Encoding.UTF8.GetBytes($"SERIAL{port}_PROTOCOL");
+
             //try to set the param
             var PSet = new mavlink_param_set_t()
             {
-                param_id = pReq.param_id,
-                target_component = pReq.target_component,
-                target_system = pReq.target_system,
+                param_id = UTF8Encoding.UTF8.GetBytes($"SERIAL{port}_PROTOCOL"),
+                target_component = ComponetID,
+                target_system = SystemID,
                 param_type = (byte)MAV_PARAM_TYPE.UINT8,
-                param_value = 2.0f
+                param_value = (version == Mavlink.Net.Core.MavlinkWireVersion.Mavlink20) ? 2.0f : 1.0f
             };
 
-            System.Diagnostics.Debug.WriteLine($"sending param: {PSet.param_id}, value {PSet.param_value}");
+#if DEBUG_PRINT
+            System.Diagnostics.Debug.WriteLine($"sending param: SERIAL{port}_PROTOCOL, value {PSet.param_value}");
+#endif
 
-            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_SET, PSet, format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
-
-            //read again
-            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq, format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
-
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_SET, PSet);
         }
     }
 }

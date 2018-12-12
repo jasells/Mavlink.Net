@@ -198,14 +198,14 @@ namespace MAVLink.Extensions
         /// </summary>
         protected bool mav20Supported = false;
 
-        virtual protected void MavlinkVersionHandshake()
+        virtual protected void MavlinkVersionHandshake(int timeout = 1000)
         {
             myLinkMan.AutopilotVersionRx += AutopilotVersionRx;
 
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
             if (handshakeTimeout == null)
-                handshakeTimeout = new Timer(StopVersionReq, null, 1000, Timeout.Infinite);//only call once
+                handshakeTimeout = new Timer(StopVersionReq, null, timeout, Timeout.Infinite);//only call once
 
             if (handshakeTimer == null)
                 handshakeTimer = new Timer((state) => RequestMavlink20(), null, 50, 300);
@@ -224,7 +224,7 @@ namespace MAVLink.Extensions
             //    myLinkMan.MavlinkWireVersion = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
         }
 
-        protected virtual void RequestMavlink20(int timeout = 1000)
+        protected virtual void RequestMavlink20()
         {
             MavLinkManager.MavLinkMessageHandler<MAVLink.mavlink_command_ack_t> ack = null;
 
@@ -243,9 +243,6 @@ namespace MAVLink.Extensions
             myLinkMan.CmdAckRx += ack;
 
             RequestProtocolVersion();
-
-            //reset timeout @ 1 sec
-            //handshakeTimeout.Change(timeout, Timeout.Infinite);
         }
 
         virtual protected void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
