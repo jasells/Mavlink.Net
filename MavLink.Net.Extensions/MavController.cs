@@ -546,7 +546,7 @@ namespace MAVLink.Extensions
 
         private void HbTimerTick(object state)
         {
-            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb, format:myLinkMan.MavlinkWireVersion);
+            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);//, format:myLinkMan.MavlinkWireVersion);
         }
 
         public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck

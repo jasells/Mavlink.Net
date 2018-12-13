@@ -50,7 +50,7 @@ namespace MAVLink
 
         public MavlinkWireVersion MavlinkWireVersion
         {
-            get => MavlinkWireVersion.Mavlink10;
+            get => myVersion;
 
             protected set
             {
