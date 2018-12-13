@@ -90,6 +90,7 @@ namespace MAVLink
         {
             MavLinkMessage = hb.MavLinkMessage;
             Packet = hb.Packet;
+            Version = hb.Version;
         }
 
         /// <summary>
