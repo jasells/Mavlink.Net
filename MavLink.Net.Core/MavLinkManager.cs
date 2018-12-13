@@ -135,7 +135,7 @@ namespace MAVLink
             /// </summary>
             /// <param name="myMsg"></param>
             /// <param name="sourceBuff"> DO NOT INCLUDE start-byte!</param>
-            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff)//, MavlinkWireVersion version)
+            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff)
             {
                 MavLinkMessage = myMsg;
                 //Version = version;
@@ -430,7 +430,7 @@ namespace MAVLink
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private delegate void MavLinkStructFactory(byte[] buffer, MavlinkWireVersion version);//, out object MavStruct);
+        private delegate void MavLinkStructFactory(byte[] buffer);//, out object MavStruct);
 
         /// <summary>
         /// Holds refs to the different event raising methods, and ensures that the MessageID
@@ -514,14 +514,14 @@ namespace MAVLink
 
         //**TODO: create a method for correct header size.... 1.0 vs. 2.0
 
-        private void RaiseParamRx(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseParamRx(byte[] buffer)
         {
             myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
                                 ByteArrayToStructure<mavlink_param_value_t>(buffer, GetPayloadOffset(buffer[0])),
                                 buffer));
         }
 
-        private void RaiseAutoPilotVersion(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseAutoPilotVersion(byte[] buffer)
         {
             myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
                                             ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, GetPayloadOffset(buffer[0])),
@@ -532,7 +532,7 @@ namespace MAVLink
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseMissionAck(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseMissionAck(byte[] buffer)
         {
             //raise the event
             if (this.myMissionAckRx != null)
@@ -550,7 +550,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseScaledImuRx(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseScaledImuRx(byte[] buffer)
         {
             //raise the event
             if (this.myScaledImuRx != null)
@@ -568,7 +568,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseRcRawChanRx(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseRcRawChanRx(byte[] buffer)
         {
             //raise the event
             if (this.myRcRawChanRx != null)
@@ -582,7 +582,7 @@ namespace MAVLink
             }
         }
 
-        private void RaiseRcChanRx(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseRcChanRx(byte[] buffer)
         {
             myRcChanRx?.Invoke(new RcChanEventArgs(
                                     ByteArrayToStructure<mavlink_rc_channels_t>(buffer, GetPayloadOffset(buffer[0])),
@@ -593,24 +593,20 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseVfrHud(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseVfrHud(byte[] buffer)
         {
+            VfrHudEventArgs args;
             //raise the event
-            if (this.myVfrHUDRx != null)
-            {
-                //call the utility to "cast" the buff to the struct
-                //must use start offset = 5 since we don't include the MavStartByte in the buffer.
-                mavlink_vfr_hud_t MavStruct = ByteArrayToStructure<mavlink_vfr_hud_t>(buffer, GetPayloadOffset(buffer[0]));
-
-                myVfrHUDRx(new VfrHudEventArgs(MavStruct, buffer ));
-            }
+            myVfrHUDRx?.Invoke(args = new VfrHudEventArgs(
+                                    ByteArrayToStructure<mavlink_vfr_hud_t>(buffer,GetPayloadOffset(buffer[0])),
+                                    buffer));
         }
 
         /// <summary>
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseCmdAck(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseCmdAck(byte[] buffer)
         {
             //raise the event
             if (this.myCmdAckRx != null)
@@ -628,7 +624,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSensorOffsets(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseSensorOffsets(byte[] buffer)
         {
             //raise the event
             if (this.mySensorOffsetsRx != null)
@@ -646,7 +642,7 @@ namespace MAVLink
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseAttitude(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseAttitude(byte[] buffer)
         {
             //raise the event
             if (this.myAttitudeRx != null)
@@ -665,7 +661,7 @@ namespace MAVLink
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private void RaiseHeartbeat(byte[] buffer, MavlinkWireVersion version)//, out object MavStruct)
+        private void RaiseHeartbeat(byte[] buffer)//, out object MavStruct)
         {
             //raise the event
             if (this.myHeartBeatRx != null)
@@ -684,7 +680,7 @@ namespace MAVLink
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSysStatus(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseSysStatus(byte[] buffer)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -701,7 +697,7 @@ namespace MAVLink
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsStatus(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseGpsStatus(byte[] buffer)
         {
             //raise the event
             if (this.myGpsStatusRx != null)
@@ -718,7 +714,7 @@ namespace MAVLink
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsRawInt(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseGpsRawInt(byte[] buffer)
         {
             //raise the event
             if (this.myGpsRawIntRx != null)
@@ -735,7 +731,7 @@ namespace MAVLink
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseStatusTxt(byte[] buffer, MavlinkWireVersion version)
+        private void RaiseStatusTxt(byte[] buffer)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -935,7 +931,7 @@ namespace MAVLink
 #endif
 
                     MessageFactories.TryGetValue(msgID, out fact);
-                    fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink20);
+                    fact?.Invoke(msgbuff);
                 });
 
                 // could recycle buffs here (@ end of event task)
@@ -1014,7 +1010,7 @@ namespace MAVLink
                     Debug.WriteLine($"sequence #: {packetBuff[2]}");
 #endif
                     MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[5], out fact);
-                    fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink10);
+                    fact?.Invoke(msgbuff);
                 });
 
 
