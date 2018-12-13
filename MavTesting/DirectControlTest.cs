@@ -21,7 +21,7 @@ namespace MavTesting
         private MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t> ackHandler;
         private MavLinkManager.MavLinkMessageHandler<mavlink_sensor_offsets_t> sensorHandler;
         private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> hudHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RcChansHandler;
+        private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChansHandler;
         private MavLinkManager.MavLinkMessageHandler<mavlink_scaled_imu_t> ScaledImuHandler;
         private MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckHandler;
         private IrisController.ArmedStatusChangedHandler ArmedHandler;
@@ -159,8 +159,12 @@ namespace MavTesting
             sensorHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sensor_offsets_t>(this.SensorsRx);
             myLinkMan.SensorOffsetsRx += sensorHandler;
 
-            RcChansHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t>(this.RcChansRx);
-            myLinkMan.RcRawChanRx += RcChansHandler;
+            //RawRcChansHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t>(this.RcChansRawRx);
+            //myLinkMan.RcRawChanRx += RawRcChansHandler;
+
+
+            myLinkMan.RcChanRx += RcChansHandler;
+
 
             ScaledImuHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_scaled_imu_t>(this.ScaledImuRx);
             //myLinkMan.ScaledImuRx += ScaledImuHandler;
@@ -174,6 +178,7 @@ namespace MavTesting
 
             ArmedHandler = new IrisController.ArmedStatusChangedHandler(ArmedStatusChanged);
         }
+
 
         void MissionAckRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
         {
@@ -225,10 +230,30 @@ namespace MavTesting
 
         //private RcRawChanUpdatableArgs rcVals;
         private IrisRcChanUpdatableArgs rcVals;
-        void RcChansRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
+        //void RcChansRawRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
+        //{
+        //    if (this.InvokeRequired)
+        //        BeginInvoke(RawRcChansHandler, new object[] { msg });
+        //    else
+        //    {
+        //        if (rcVals != null)
+        //            rcVals.Update(msg);
+        //        else
+        //        {
+        //            //rcVals = new RcRawChanUpdatableArgs(msg);
+        //            rcVals = new IrisRcChanUpdatableArgs(msg);
+        //            pgdRcChans.SelectedObject = rcVals;
+        //        }
+
+        //        pgdRcChans.Refresh();
+        //        //txtMsg.AppendText("CMD " + ack.Command + " ack rx with value: " + ack.Result + "\r\n");
+        //    }
+        //}
+
+        private void RcChansHandler(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> msg)
         {
             if (this.InvokeRequired)
-                BeginInvoke(RcChansHandler, new object[] { msg });
+                BeginInvoke(new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_t>(RcChansHandler), new object[] { msg });
             else
             {
                 if (rcVals != null)

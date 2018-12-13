@@ -116,7 +116,7 @@ namespace MAVLink
             {
                 get => myVersion;
 
-                internal set
+                internal  protected set
                 {
                     myVersion = value;
 
@@ -374,6 +374,23 @@ namespace MAVLink
         }
         private event MavLinkMessageHandler<mavlink_rc_channels_raw_t> myRcRawChanRx;
 
+        /// <summary>
+        /// Raised when rc raw channel info Rx
+        /// </summary>
+        public event MavLinkMessageHandler<mavlink_rc_channels_t> RcChanRx
+        {
+            add
+            {
+                myRcChanRx += value;
+
+                if (!MessageFactories.ContainsKey(MAVLINK_MSG_ID.RC_CHANNELS))
+                    MessageFactories.TryAdd(MAVLINK_MSG_ID.RC_CHANNELS,
+                                    new MavLinkStructFactory(this.RaiseRcChanRx));
+            }
+            remove { myRcChanRx -= value; }
+        }
+        private event MavLinkMessageHandler<mavlink_rc_channels_t> myRcChanRx;
+
         public event MavLinkMessageHandler<mavlink_autopilot_version_t> AutopilotVersionRx
         {
             add
@@ -564,6 +581,14 @@ namespace MAVLink
 
                 myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer, version));
             }
+        }
+
+        private void RaiseRcChanRx(byte[] buffer, MavlinkWireVersion version)
+        {
+            myRcChanRx?.Invoke(new RcChanEventArgs(
+                                    ByteArrayToStructure<mavlink_rc_channels_t>(buffer, myPayloadIndex),
+                                    buffer,
+                                    version));
         }
 
         /// <summary>
@@ -896,15 +921,15 @@ namespace MAVLink
                                 + (msgbuff[7] << 8)
                                 + (msgbuff[8] << 16));
 
-                    if(msgID == MAVLINK_MSG_ID.HEARTBEAT)
+                    if(msgID == MAVLINK_MSG_ID.RC_CHANNELS)
                     {
                         //debugging
-                        var seq = msgbuff[1];
+                        var seq = msgbuff[2];
                     }
 
 #if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
-                    Debug.WriteLine($"sequence #: {packetBuff[4]}");
+                    Debug.WriteLine($"sequence #: {packetBuff[3]}");
 #endif
 
                     MessageFactories.TryGetValue(msgID, out fact);

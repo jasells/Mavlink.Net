@@ -179,6 +179,66 @@ namespace MAVLink
         public uint time_boot_ms { get { return MavLinkMessage.time_boot_ms; } }
     }
 
+    public class RcChanEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t>
+    {
+        /// <summary>
+        /// default ctor that creates an empty msg
+        /// </summary>
+        public RcChanEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_rc_channels_t(), new byte[] { 0, 0, 0, 0 }, version)
+        { }
+
+        public RcChanEventArgs(mavlink_rc_channels_t rawChans, byte[] buffer, MavlinkWireVersion version)
+            : base(rawChans, buffer, version)
+        { }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan1_raw { get { return MavLinkMessage.chan1_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan2_raw { get { return MavLinkMessage.chan2_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan3_raw { get { return MavLinkMessage.chan3_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan4_raw { get { return MavLinkMessage.chan4_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan5_raw { get { return MavLinkMessage.chan5_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan6_raw { get { return MavLinkMessage.chan6_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan7_raw { get { return MavLinkMessage.chan7_raw; } }
+
+        /// <summary>
+        /// microsecs 1000 to 2000 ushort.MaxValue == unused
+        /// </summary>
+        public ushort chan8_raw { get { return MavLinkMessage.chan8_raw; } }
+
+        /// <summary>
+        /// ms since boot
+        /// </summary>
+        public uint time_boot_ms { get { return MavLinkMessage.time_boot_ms; } }
+    }
+
+
 
     /// <summary>
     /// specific class that exposes/transforms the values from the raw struct, and can be passed by ref.
