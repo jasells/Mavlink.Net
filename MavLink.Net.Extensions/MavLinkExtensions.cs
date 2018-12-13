@@ -67,18 +67,18 @@ namespace MAVLink
     /// </summary>
     public class ArduMegaHB : HeartbeatEventArgs
     {
-        public ArduMegaHB(MavlinkWireVersion version) : base(version) { }
+        //public ArduMegaHB() : base() { }
 
-        public ArduMegaHB(mavlink_heartbeat_t hb, byte[] buffer, MavlinkWireVersion version)
-            : base(hb, buffer, version)
+        public ArduMegaHB(mavlink_heartbeat_t hb, byte[] buffer )
+            : base(hb, buffer)
         { }
 
         public ArduMegaHB(HeartbeatEventArgs hb) 
-            : base(hb.MavLinkMessage, hb.Packet, hb.Version)
+            : base(hb.MavLinkMessage, hb.Packet)
         { }
 
         public ArduMegaHB(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
-            : base(hb.MavLinkMessage, hb.Packet, hb.Version)
+            : base(hb.MavLinkMessage, hb.Packet)
         { }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
@@ -104,15 +104,15 @@ namespace MAVLink
     {
         public RcRawChanUpdatableArgs(MavlinkWireVersion version) : base(version) { }
 
-        public RcRawChanUpdatableArgs(mavlink_rc_channels_raw_t hb, byte[] buffer, MavlinkWireVersion version)
-            : base(hb, buffer, version) { }
+        public RcRawChanUpdatableArgs(mavlink_rc_channels_raw_t hb, byte[] buffer)
+            : base(hb, buffer) { }
 
-        public RcRawChanUpdatableArgs(RcRawChanEventArgs chans, MavlinkWireVersion version) 
-            : base(chans.MavLinkMessage, chans.Packet, version)
+        public RcRawChanUpdatableArgs(RcRawChanEventArgs chans  ) 
+            : base(chans.MavLinkMessage, chans.Packet)
         { }
 
-        public RcRawChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans, MavlinkWireVersion version)
-            : base(chans.MavLinkMessage, chans.Packet, version)
+        public RcRawChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
+            : base(chans.MavLinkMessage, chans.Packet)
         { }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
@@ -132,18 +132,18 @@ namespace MAVLink
 
     public class IrisRcChanUpdatableArgs : RcChanEventArgs
     {
-        public IrisRcChanUpdatableArgs(MavlinkWireVersion version) 
-            : this(new mavlink_rc_channels_t(), new byte[10], version) { }
+        public IrisRcChanUpdatableArgs() 
+            : this(new mavlink_rc_channels_t(), new byte[10]) { }
 
-        public IrisRcChanUpdatableArgs(mavlink_rc_channels_t chans, byte[] buffer, MavlinkWireVersion version)
-            : base(chans, buffer, version) { }
+        public IrisRcChanUpdatableArgs(mavlink_rc_channels_t chans, byte[] buffer)
+            : base(chans, buffer) { }
 
-        public IrisRcChanUpdatableArgs(RcChanEventArgs chans, MavlinkWireVersion version)
-            : base(chans.MavLinkMessage, chans.Packet, version)
+        public IrisRcChanUpdatableArgs(RcChanEventArgs chans)
+            : base(chans.MavLinkMessage, chans.Packet)
         { }
 
         public IrisRcChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
-            : base(chans.MavLinkMessage, chans.Packet, chans.Version)
+            : base(chans.MavLinkMessage, chans.Packet)
         { }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
