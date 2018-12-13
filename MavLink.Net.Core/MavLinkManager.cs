@@ -61,13 +61,13 @@ namespace MAVLink
                 if (myVersion == MavlinkWireVersion.Mavlink20)
                     myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN;//start-byte exclusive
                 else
-                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN;
+                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1;
             }
         }
 
         private MavlinkWireVersion myVersion = MavlinkWireVersion.Mavlink10;
 
-        private volatile int myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
+        private volatile int myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
 
 
         ///// <summary>
@@ -121,9 +121,9 @@ namespace MAVLink
                     myVersion = value;
 
                     if (myVersion == MavlinkWireVersion.Mavlink10)
-                        Offset = 0;
+                        Offset = 01;
                     else
-                        Offset = 2;
+                        Offset = 3;
                 }
             }
             private MavlinkWireVersion myVersion;
@@ -1006,10 +1006,10 @@ namespace MAVLink
                 {
                     MavLinkStructFactory fact;
 #if DEBUG_PRINT
-                    Debug.WriteLine($"got msg (v1.0): {(MAVLINK_MSG_ID)msgbuff[4]}");
-                    Debug.WriteLine($"sequence #: {packetBuff[1]}");
+                    Debug.WriteLine($"got msg (v1.0): {(MAVLINK_MSG_ID)msgbuff[5]}");
+                    Debug.WriteLine($"sequence #: {packetBuff[2]}");
 #endif
-                    MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[4], out fact);
+                    MessageFactories.TryGetValue((MAVLINK_MSG_ID)msgbuff[5], out fact);
                     fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink10);
                 });
 
@@ -1032,8 +1032,8 @@ namespace MAVLink
                 //will need to do something else for tracking the version if we want to handle these
                 if (myVersion == MavlinkWireVersion.Mavlink20 
                     &&
-                    ((MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO_STATUS)
-                        || (MAVLINK_MSG_ID)msgbuff[4] == MAVLINK_MSG_ID.RADIO)
+                    ((MAVLINK_MSG_ID)msgbuff[5] == MAVLINK_MSG_ID.RADIO_STATUS)
+                        || (MAVLINK_MSG_ID)msgbuff[5] == MAVLINK_MSG_ID.RADIO)
                 {
                     return false;
                 }
@@ -1043,8 +1043,10 @@ namespace MAVLink
             else //bad packet
             {
                 valid = false;
-                Debug.WriteLine($"bad msg: {(MAVLINK_MSG_ID)packetBuff[4]}");
+                Debug.WriteLine($"bad msg: {(MAVLINK_MSG_ID)packetBuff[5]}");
 
+                //clear existing start-byte
+                packetBuff[0] = 0x0;
                 //need to resync start of new packet in current buffer!
                 fragBuf = packetBuff.SkipWhile(b => b != MavStartByte).ToArray();
                 iFrag = 0;
@@ -1058,6 +1060,8 @@ namespace MAVLink
             bool validPacket = false;
             int byteCount = 0;
             int payloadLen = ReadByte();//read the payload size
+            ++totalBytesRx;
+
             int packSize;
 
             //create buffer the right size.
@@ -1066,24 +1070,24 @@ namespace MAVLink
             //**TODO: re-use buffer to reduce GC!  
             //**TODO: init one buffer big enough for any possible msg.
 
-            packetBuff = new byte[packSize];//+ 1 for start byte
-
+            packetBuff = new byte[packSize+1];//+ 1 for start byte
+            packetBuff[0] = Constants.MAVLINK_STX_MAVLINK1;
             //store the length val in the buffer
-            packetBuff[0] = (byte)payloadLen;
+            packetBuff[1] = (byte)payloadLen;
 
             //read the rest of the packet
-            byteCount = Read(packetBuff, 1, packSize - 1);
+            byteCount = Read(packetBuff, 2, packSize - 1);//-1: we already read the payloadLen.
             totalBytesRx += (uint)byteCount;
 
             try
             {
-                validPacket = packetBuff.crc_validate((MAVLINK_MSG_ID)packetBuff[4], packSize - 2);
+                validPacket = packetBuff.crc_validate((MAVLINK_MSG_ID)packetBuff[5], packSize - 2, 1);
                 //validPacket = crc_validate(packetBuff, packSize - 2);
             }
             catch(Exception ex)
             {
                 Debug.WriteLine($"error validating mav1.0: {ex}");
-                Debug.WriteLine($"msgID: {(MAVLink.MAVLINK_MSG_ID)packetBuff[4]}");
+                Debug.WriteLine($"msgID: {(MAVLink.MAVLINK_MSG_ID)packetBuff[5]}");
             }
 
             return validPacket;

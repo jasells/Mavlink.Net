@@ -441,7 +441,7 @@ namespace MAVLink.Extensions
 
             myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
 
-            var ver = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20;
+            var ver = Mavlink.Net.Core.MavlinkWireVersion.Mavlink10;
 
             SetMavlinkVersion(ver);
 
