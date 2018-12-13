@@ -58,16 +58,16 @@ namespace MAVLink
 
                 myVersion = value;
 
-                if (myVersion == MavlinkWireVersion.Mavlink20)
-                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN+1;//start-byte inclusive
-                else
-                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1;
+                //if (myVersion == MavlinkWireVersion.Mavlink20)
+                //    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN+1;//start-byte inclusive
+                //else
+                //    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1;
             }
         }
 
         private MavlinkWireVersion myVersion = MavlinkWireVersion.Mavlink10;
 
-        private volatile int myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
+        //private volatile int myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1; //default starting index for payload for Mavlink1.0 (start-byte exclusive)
 
 
         ///// <summary>
