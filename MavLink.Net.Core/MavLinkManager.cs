@@ -59,7 +59,7 @@ namespace MAVLink
                 myVersion = value;
 
                 if (myVersion == MavlinkWireVersion.Mavlink20)
-                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN;//start-byte exclusive
+                    myPayloadIndex = Constants.MAVLINK_CORE_HEADER_LEN+1;//start-byte inclusive
                 else
                     myPayloadIndex = Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN+1;
             }
@@ -917,9 +917,9 @@ namespace MAVLink
                 {
                     MavLinkStructFactory fact;
                     var msgID = (MAVLink.MAVLINK_MSG_ID)
-                                (msgbuff[6]
-                                + (msgbuff[7] << 8)
-                                + (msgbuff[8] << 16));
+                                (msgbuff[7]
+                                + (msgbuff[8] << 8)
+                                + (msgbuff[9] << 16));
 
                     if(msgID == MAVLINK_MSG_ID.RC_CHANNELS)
                     {
@@ -929,7 +929,7 @@ namespace MAVLink
 
 #if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
-                    Debug.WriteLine($"sequence #: {packetBuff[3]}");
+                    Debug.WriteLine($"sequence #: {packetBuff[4]}");
 #endif
 
                     MessageFactories.TryGetValue(msgID, out fact);
@@ -942,6 +942,7 @@ namespace MAVLink
             {
                 valid = false;
 
+                packetBuff[0] = 0x0;//clear last start-byte
                 //need to resync start of new packet in current buffer!
                 fragBuf = packetBuff.SkipWhile(b => b != MavStartByte20).ToArray();
                 iFrag = 0;
@@ -964,22 +965,23 @@ namespace MAVLink
             //**TODO: re-use buffer to reduce GC!  
             //**TODO: init one buffer big enough for any possible msg.
 
-            packetBuff = new byte[packSize];//+ 1 for start byte
+            packetBuff = new byte[packSize + 1];//+ 1 for start byte
+            packetBuff[0] = Constants.MAVLINK_STX;
 
             //store the length val in the buffer
-            packetBuff[0] = (byte)payloadLen;
+            packetBuff[1] = (byte)payloadLen;
 
             //read the rest of the packet
-            byteCount = Read(packetBuff, 1, packSize - 1);
+            byteCount = Read(packetBuff, 2, packSize - 1);
             totalBytesRx += (uint)byteCount;
             var msgID = (MAVLink.MAVLINK_MSG_ID)
-                        (packetBuff[6]
-                        + (packetBuff[7] << 8)
-                        + (packetBuff[8] << 16));
+                        (packetBuff[7]
+                        + (packetBuff[8] << 8)
+                        + (packetBuff[9] << 16));
 
             try
             {
-                validPacket = packetBuff.crc_validate(msgID, packSize - 2);
+                validPacket = packetBuff.crc_validate(msgID, packSize - 2, 1);
             }
             catch (Exception ex)
             {
@@ -1060,7 +1062,6 @@ namespace MAVLink
             bool validPacket = false;
             int byteCount = 0;
             int payloadLen = ReadByte();//read the payload size
-            ++totalBytesRx;
 
             int packSize;
 
@@ -1164,6 +1165,8 @@ namespace MAVLink
                 }
             }
 
+            totalBytesRx += (uint)numBytes;
+
             return numBytes;
         }
 
@@ -1184,6 +1187,7 @@ namespace MAVLink
             else
             {
                 peak = myReadStream.ReadByte();
+                ++totalBytesRx;
             }
 
             return peak;
