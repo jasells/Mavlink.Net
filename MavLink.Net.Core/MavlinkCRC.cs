@@ -36,12 +36,12 @@ namespace MAVLink
         /// This method IS threadsafe.
         /// </summary>
         /// <param name="pBuffer"></param>
-        /// <param name="length"></param>
+        /// <param name="stopIndex"></param>
         /// <returns></returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public static ushort crc_calculate(this byte[] pBuffer, int length, int startIndex = 1)
+        public static ushort crc_calculate(this byte[] pBuffer, int stopIndex, int startIndex = 1)
         {
-            if (length < 1)
+            if (stopIndex < 1)
                 return MavlinkCRC.X25_INIT_CRC;
 
             // For a "message" of length bytes contained in the unsigned char array
@@ -50,7 +50,7 @@ namespace MAVLink
 
             ushort crcTmp = MavlinkCRC.X25_INIT_CRC;
 
-            for (int i = startIndex; i < length; ++i)
+            for (int i = startIndex; i < stopIndex; ++i)
             {
                 crcTmp = crc_accumulate(pBuffer[i], crcTmp);
                 //Console.WriteLine(crcTmp + " " + pBuffer[i] + " " + length);
@@ -78,7 +78,7 @@ namespace MAVLink
 
 
             //get the expected crc val.
-            ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength);
+            ushort expectedCrcVal = BitConverter.ToUInt16(pBuffer, dataLength + startIndex);
 
             //maybe should just return false?
             if (dataLength > pBuffer.Length)
@@ -90,7 +90,7 @@ namespace MAVLink
 
             //get crc seed value
 
-            ushort crcTmp = pBuffer.crc_calculate(dataLength, startIndex);//crc_calculate(pBuffer, dataLength, startIndex);
+            ushort crcTmp = pBuffer.crc_calculate(dataLength + startIndex, startIndex);//crc_calculate(pBuffer, dataLength, startIndex);
 
             //**TODO: need to remove hard-coded '4' here, it is MAVlink1.0 header specific
             // include the 'secret' crc val for validation
