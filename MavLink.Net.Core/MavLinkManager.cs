@@ -123,7 +123,7 @@ namespace MAVLink
                     if (myVersion == MavlinkWireVersion.Mavlink10)
                         Offset = 0;
                     else
-                        Offset = 3;
+                        Offset = 2;
                 }
             }
             private MavlinkWireVersion myVersion;
@@ -891,12 +891,22 @@ namespace MAVLink
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
-                    var msgID = (MAVLink.MAVLINK_MSG_ID)((packetBuff[8] << 16) + (packetBuff[7] << 8) + packetBuff[6]);
+                    var msgID = (MAVLink.MAVLINK_MSG_ID)
+                                (msgbuff[6]
+                                + (msgbuff[7] << 8)
+                                + (msgbuff[8] << 16));
+
+                    if(msgID == MAVLINK_MSG_ID.HEARTBEAT)
+                    {
+                        //debugging
+                        var seq = msgbuff[1];
+                    }
 
 #if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
                     Debug.WriteLine($"sequence #: {packetBuff[4]}");
 #endif
+
                     MessageFactories.TryGetValue(msgID, out fact);
                     fact?.Invoke(msgbuff, MavlinkWireVersion.Mavlink20);
                 });

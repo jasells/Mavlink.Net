@@ -444,7 +444,8 @@ namespace MAVLink.Extensions
             SetMavlinkVersion(Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
 
             //read again
-            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
+            //AP won't start sending MAV2.0 unless we do...
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq, format:Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
         }
 
         /// <summary>

@@ -95,7 +95,7 @@ namespace MAVLink
         /// <summary>
         /// Specific modes for Ardu pilot AP's
         /// </summary>
-        public ArduModes Ardu_mode { get { return (ArduModes)custom_mode; } }
+        public ArduModes ArduMode { get { return (ArduModes)custom_mode; } }
 
     }
 
