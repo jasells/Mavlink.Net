@@ -917,13 +917,7 @@ namespace MAVLink
                     var msgID = (MAVLink.MAVLINK_MSG_ID)
                                 (msgbuff[7]
                                 + (msgbuff[8] << 8)
-                                + (msgbuff[9] << 16));
-
-                    if(msgID == MAVLINK_MSG_ID.RC_CHANNELS)
-                    {
-                        //debugging
-                        var seq = msgbuff[2];
-                    }
+                                + (msgbuff[9] << 16)); 
 
 #if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
@@ -931,7 +925,32 @@ namespace MAVLink
 #endif
 
                     MessageFactories.TryGetValue(msgID, out fact);
-                    fact?.Invoke(msgbuff);
+
+                    if (fact != null)
+                    {
+                        //only do this if we actually are handling the msg
+                        var info = Constants.MAVLINK_MESSAGE_INFOS.First(m => m.msgid == (uint)msgID);
+                        //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
+                        if (info.length > msgbuff[1])
+                        {
+#if DEBUG_PRINT
+                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
+#endif                           
+                            //create a buffer the correct size
+                            var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
+
+                            //copy the orginal
+                            msgbuff.CopyTo(expand, 0);
+
+                            //put crc vals in right place?
+                            expand[msgbuff.Length - 1] = 0;
+                            expand[msgbuff.Length - 2] = 0;
+
+                            msgbuff = expand;//point at the new larger buff
+                        }
+
+                        fact.Invoke(msgbuff);
+                    }
                 });
 
                 // could recycle buffs here (@ end of event task)
@@ -962,6 +981,8 @@ namespace MAVLink
             packSize = payloadLen + Constants.MAVLINK_CORE_HEADER_LEN + 2;
             //**TODO: re-use buffer to reduce GC!  
             //**TODO: init one buffer big enough for any possible msg.
+
+            //**TODO: check here for trailing zero's trunctation? (avoid a copy later)
 
             packetBuff = new byte[packSize + 1];//+ 1 for start byte
             packetBuff[0] = Constants.MAVLINK_STX;
@@ -1091,7 +1112,7 @@ namespace MAVLink
 
             return validPacket;
         }
-        #endregion
+#endregion
 
         /// <summary>
         /// resets the port in a thread-safe manner.
