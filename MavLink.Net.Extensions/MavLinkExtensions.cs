@@ -126,6 +126,7 @@ namespace MAVLink
             {
                 MavLinkMessage = chans.MavLinkMessage;
                 Packet = chans.Packet;
+                Version = chans.Version;
             }
         }
     }
