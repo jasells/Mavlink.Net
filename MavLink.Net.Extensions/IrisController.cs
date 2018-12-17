@@ -429,6 +429,8 @@ namespace MAVLink.Extensions
             //for arduPilot, the mavlink version is a param, per link (serial port).
             //we will request the param for the default (telem) port = 1
 
+            RequestAutoPilotVersion();
+
             var pReq = new MAVLink.mavlink_param_request_read_t()
             {
                 target_component = ComponetID,
