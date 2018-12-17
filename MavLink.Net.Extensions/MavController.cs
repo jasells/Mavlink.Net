@@ -175,6 +175,7 @@ namespace MAVLink.Extensions
             //stop/dispose of the timer
             sendRcTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
             sendRcTimer.Dispose();
+            sendRcTimer = null;
 
             hbTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
             hbTimer.Dispose();
@@ -322,7 +323,7 @@ namespace MAVLink.Extensions
             TakeControlCalled = true;
 
             //restart timer
-            sendRcTimer.Change(0, sleepTime);
+            sendRcTimer?.Change(0, sleepTime);
         }
 
         public void OverrideChan3(ushort chanVal = 0, ushort updateRate = 20)
@@ -348,7 +349,7 @@ namespace MAVLink.Extensions
             TakeControlCalled = true;
 
             //restart timer
-            sendRcTimer.Change(0, sleepTime);
+            sendRcTimer?.Change(0, sleepTime);
         }
 
         private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChanHandler;
@@ -456,12 +457,12 @@ namespace MAVLink.Extensions
 
             lock (this) rcSetVals = rcOverride;//reset the values.
 
-            sendRcTimer.Change(0, sleepTime);//update immediately
+            sendRcTimer?.Change(0, sleepTime);//update immediately
 
             //await for a few updataes to send
             await Task.Delay(500).ContinueWith(t =>
             {
-                sendRcTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                sendRcTimer?.Change(Timeout.Infinite, Timeout.Infinite);
                 TakeControlCalled = HasCtl = false;
             });
         }
