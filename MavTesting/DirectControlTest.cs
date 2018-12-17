@@ -382,7 +382,19 @@ namespace MavTesting
                 pgdHeartBeat.Refresh();
 
                 if (myMavCtl == null && !DDSmode)
+                {
                     myMavCtl = new IrisController(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID);
+
+                    myLinkMan.AutopilotVersionRx += (e) =>
+                    {
+                        //var v = e.MavLinkMessage.flight_sw_version;
+                        //System.Diagnostics.Debug.WriteLine($" ardupilot version: {v >> 24}.{(v >> 16) & 0xff}.{(v>>8) & 0xff}");
+                        var apv = new MavLink.Net.Extensions.ArduPilotVersion(e.MavLinkMessage, e.Packet);
+                        System.Diagnostics.Debug.WriteLine($" ardupilot version: {apv}");
+                    };
+
+                    Task.Run(() => myMavCtl.RequestAutoPilotVersion());
+                }
 
                 //txtMsg.AppendText("Link qual : "+myLinkMan.LinkQuality+"\r\n");
                 lblLinkStatus.Text = "Link qual : " + myLinkMan.LinkQuality;
