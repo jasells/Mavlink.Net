@@ -1,4 +1,4 @@
-﻿using Mavlink.Net.Core;
+﻿using MavLink.Net.Core;
 using MAVLink;
 using System;
 using System.Collections.Generic;
@@ -6,7 +6,7 @@ using System.Text;
 
 namespace MavLink.Net.Extensions
 {
-    public class ArduPilotVersion: MAVLink.MavLinkManager.MavlinkMsgEventArgs<MAVLink.mavlink_autopilot_version_t>
+    public class ArduPilotVersion: MavLinkManager.MavlinkMsgEventArgs<MAVLink.mavlink_autopilot_version_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg

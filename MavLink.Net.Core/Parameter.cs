@@ -1,15 +1,14 @@
-﻿using System;
+﻿using MAVLink;
+using System;
 using System.Collections.Generic;
 using System.Text;
-using Mavlink.Net.Core;
-using MAVLink;
 
 namespace MavLink.Net.Core
 {
     /// <summary>
     /// ParamValue (downloink msg)?
     /// </summary>
-    public class Parameter : MAVLink.MavLinkManager.MavlinkMsgEventArgs<MAVLink.mavlink_param_value_t>
+    public class Parameter : MavLinkManager.MavlinkMsgEventArgs<MAVLink.mavlink_param_value_t>
     {
         /// <summary>
         /// the param_id

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using MAVLink;
 using System.Threading;
+using MavLink.Net.Core;
 
 namespace MAVLink.Extensions
 {
@@ -443,7 +444,7 @@ namespace MAVLink.Extensions
 
             myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
 
-            var ver = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20;
+            var ver = MavlinkWireVersion.Mavlink20;
 
             SetMavlinkVersion(ver);
 
@@ -458,7 +459,7 @@ namespace MAVLink.Extensions
         /// <param name="version"></param>
         /// <param name="port">the port to which this parameter is mapped (default = 1 is telemetry UART )</param>
         /// <param name="paramID"></param>
-        public void SetMavlinkVersion(Mavlink.Net.Core.MavlinkWireVersion version,
+        public void SetMavlinkVersion(MavlinkWireVersion version,
                                       byte port = 1)
         {
             //**note: this is a fixed size arry in the message, this particular param is exactly right len
@@ -471,7 +472,7 @@ namespace MAVLink.Extensions
                 target_component = ComponetID,
                 target_system = SystemID,
                 param_type = (byte)MAV_PARAM_TYPE.UINT8,
-                param_value = (version == Mavlink.Net.Core.MavlinkWireVersion.Mavlink20) ? 2.0f : 1.0f
+                param_value = (version == MavlinkWireVersion.Mavlink20) ? 2.0f : 1.0f
             };
 
 #if DEBUG_PRINT

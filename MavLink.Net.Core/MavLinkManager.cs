@@ -5,10 +5,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
-using Mavlink.Net.Core;
-using MavLink.Net.Core;
+using MAVLink;
 
-namespace MAVLink
+namespace MavLink.Net.Core
 {
     /// <summary>
     /// Provides basic pakcet parsing impl for the MAVlink protocol and provides events for supported 

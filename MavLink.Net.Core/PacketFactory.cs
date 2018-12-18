@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Runtime.InteropServices;
+using MAVLink;
 
-namespace MAVLink
+namespace MavLink.Net.Core
 {
     public static class PacketFactory2
     {

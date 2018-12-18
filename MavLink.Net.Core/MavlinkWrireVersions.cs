@@ -1,7 +1,7 @@
 ﻿
 using MAVLink;
 
-namespace Mavlink.Net.Core
+namespace MavLink.Net.Core
 {
     public enum MavlinkWireVersion
     {

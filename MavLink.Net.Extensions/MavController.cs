@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using MavLink.Net.Core;
 using MAVLink;
 using Debug = System.Diagnostics.Debug;
 
@@ -270,7 +271,7 @@ namespace MAVLink.Extensions
             }
         }
 
-        public void RequestProtocolVersion(Mavlink.Net.Core.MavlinkWireVersion format = Mavlink.Net.Core.MavlinkWireVersion.Mavlink20)
+        public void RequestProtocolVersion(MavlinkWireVersion format = MavlinkWireVersion.Mavlink20)
         {
             //send the protocol version cmd
             var cmd = new mavlink_command_int_t()
@@ -282,7 +283,7 @@ namespace MAVLink.Extensions
             myLinkMan.SendMsg<mavlink_command_int_t>(myWriteStream, 
                                                     MAVLINK_MSG_ID.COMMAND_INT, 
                                                     cmd, 
-                                                    format: Mavlink.Net.Core.MavlinkWireVersion.Mavlink20);
+                                                    format: MavlinkWireVersion.Mavlink20);
         }
 
         /// <summary>

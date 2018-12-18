@@ -1,10 +1,11 @@
-﻿using Mavlink.Net.Core;
+﻿using MavLink.Net.Core;
+using MAVLink;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace MAVLink
+namespace MavLink.Net.Core
 {
     /// <summary>
     /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.

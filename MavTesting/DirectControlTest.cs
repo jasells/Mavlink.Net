@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Linq;
 using MAVLink;
 using MAVLink.Extensions;
+using MavLink.Net.Core;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 

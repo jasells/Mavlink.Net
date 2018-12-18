@@ -1,9 +1,10 @@
-﻿using System;
+﻿using MAVLink;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace MAVLink
+namespace MavLink.Net.Core
 {
     public static class MavlinkCRC
     {
