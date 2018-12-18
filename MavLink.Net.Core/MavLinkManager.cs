@@ -1014,10 +1014,6 @@ namespace MavLink.Net.Core
             //read the rest of the packet
             byteCount += Read(packetBuff, header.Length, payloadLen+2);
             totalBytesRx += (uint)byteCount;
-            msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
-                        (packetBuff[7]
-                        + (packetBuff[8] << 8)
-                        + (packetBuff[9] << 16));
 
             try
             {
