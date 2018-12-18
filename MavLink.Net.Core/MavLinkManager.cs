@@ -922,10 +922,9 @@ namespace MavLink.Net.Core
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
-                    var msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
-                                (msgbuff[7]
-                                + (msgbuff[8] << 8)
-                                + (msgbuff[9] << 16)); 
+                    //read an int, starting 1-byte *before* the msgID in the buffer,
+                    //then shift one byte to get the 3-byte ID (assuming little-endian)
+                    var msgID = (MAVLINK_MSG_ID)(BitConverter.ToUInt32(msgbuff, 6) >> 8);
 
 #if DEBUG_PRINT
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
@@ -980,10 +979,9 @@ namespace MavLink.Net.Core
 
             payloadLen = header[1];
 
-            var msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
-                        (header[7]
-                        + (header[8] << 8)
-                        + (header[9] << 16));
+            //read an int, starting 1-byte *before* the msgID in the buffer,
+            //then shift one byte to get the 3-byte ID (assuming little-endian)
+            var msgID = (MAVLINK_MSG_ID)(BitConverter.ToUInt32(header, 6) >> 8);
 
             //Debug.WriteLine($"got trunctated msg (v2.0): {msgID}");
 
