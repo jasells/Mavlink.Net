@@ -4,8 +4,8 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using MavLinkNetGenerated;
-using MavLinkNetGenerated.Extensions;
 using MavLink.Net.Core;
+using MavLink.Net.Extensions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 

@@ -4,8 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-
-using MavLinkNetGenerated.Extensions;
+using MavLink.Net.Extensions;
 
 namespace MavTesting
 {

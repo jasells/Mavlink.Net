@@ -6,7 +6,7 @@ using MavLink.Net.Core;
 using MavLinkNetGenerated;
 using Debug = System.Diagnostics.Debug;
 
-namespace MavLinkNetGenerated.Extensions
+namespace MavLink.Net.Extensions
 {
     /// <summary>
     /// Provides interface for controlling a MAV via MavLink data link.
@@ -728,7 +728,7 @@ namespace MavLinkNetGenerated.Extensions
         /// Set the flight mode
         /// </summary>
         /// <param name="mode"></param>
-        public virtual void SetMode(MavLinkNetGenerated.ArduModes mode)
+        public virtual void SetMode(ArduModes mode)
         {
             mavlink_set_mode_t cmd = new mavlink_set_mode_t();
             cmd.base_mode = (byte)1;//????**TODO

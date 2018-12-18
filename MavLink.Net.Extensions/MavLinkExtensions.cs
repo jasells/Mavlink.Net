@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace MavLinkNetGenerated
+namespace MavLink.Net.Extensions
 {
     /// <summary> used with Cmd PREFLIGHT_REBOOT_SHUTDOWN and mavlink_command_long_t </summary>
     public enum RebootShutdown : byte
@@ -169,31 +169,30 @@ namespace MavLinkNetGenerated
 
         public ushort Roll { get { return this.MavLinkMessage.chan1_raw; } }
 
-        public MavLinkNetGenerated.Extensions.IrisController.RcModes Mode
+        public IrisController.RcModes Mode
         {
             get
             {
-                MavLinkNetGenerated.Extensions.IrisController.RcModes val =
-                                    Extensions.IrisController.RcModes.Unknown;
+                IrisController.RcModes val =  IrisController.RcModes.Unknown;
                 ushort rawVal = MavLinkMessage.chan5_raw;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.Stabilize + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.Stabilize;
+                if (rawVal < ((ushort)IrisController.RcModes.Stabilize + 5))
+                    return IrisController.RcModes.Stabilize;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.Loiter + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.Loiter;
+                if (rawVal < ((ushort)IrisController.RcModes.Loiter + 5))
+                    return IrisController.RcModes.Loiter;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.Auto + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.Auto;
+                if (rawVal < ((ushort)IrisController.RcModes.Auto + 5))
+                    return IrisController.RcModes.Auto;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.Stabilize2 + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.Stabilize2;
+                if (rawVal < ((ushort)IrisController.RcModes.Stabilize2 + 5))
+                    return IrisController.RcModes.Stabilize2;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.AltHold + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.AltHold;
+                if (rawVal < ((ushort)IrisController.RcModes.AltHold + 5))
+                    return IrisController.RcModes.AltHold;
 
-                if (rawVal < ((ushort)MavLinkNetGenerated.Extensions.IrisController.RcModes.RTL + 5))
-                    return MavLinkNetGenerated.Extensions.IrisController.RcModes.RTL;
+                if (rawVal < ((ushort)IrisController.RcModes.RTL + 5))
+                    return IrisController.RcModes.RTL;
 
                 return val;
             }

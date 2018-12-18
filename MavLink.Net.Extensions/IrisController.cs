@@ -7,7 +7,7 @@ using MavLinkNetGenerated;
 using System.Threading;
 using MavLink.Net.Core;
 
-namespace MavLinkNetGenerated.Extensions
+namespace MavLink.Net.Extensions
 {
     /// <summary>
     /// specifc impl for Iris quad copter controll
