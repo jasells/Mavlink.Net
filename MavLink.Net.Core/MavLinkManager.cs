@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using Mavlink.Net.Core;
+using MavLink.Net.Core;
 
 namespace MAVLink
 {
@@ -911,6 +912,14 @@ namespace MAVLink
                 valid = true;
 
                 var msgbuff = packetBuff;
+                byte[] sig = null;
+
+                //**TODO: check for signature block here
+                if(((IncompatibilityFlags)msgbuff[2]).HasFlag(IncompatibilityFlags.Signature))
+                {
+                    sig = ReadSignature();
+                }
+
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
@@ -929,25 +938,25 @@ namespace MAVLink
                     if (fact != null)
                     {
                         //only do this if we actually are handling the msg
-                        var info = Constants.MAVLINK_MESSAGE_INFOS.First(m => m.msgid == (uint)msgID);
-                        //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
-                        if (info.length > msgbuff[1])
-                        {
-#if DEBUG_PRINT
-                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
-#endif                           
-                            //create a buffer the correct size
-                            var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
+//                        var info = Constants.MAVLINK_MESSAGE_INFOS.First(m => m.msgid == (uint)msgID);
+//                        //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
+//                        if (info.length > msgbuff[1])
+//                        {
+//#if DEBUG_PRINT
+//                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
+//#endif                           
+//                            //create a buffer the correct size
+//                            var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
 
-                            //copy the orginal
-                            msgbuff.CopyTo(expand, 0);
+//                            //copy the orginal
+//                            msgbuff.CopyTo(expand, 0);
 
-                            //put crc vals in right place?
-                            expand[msgbuff.Length - 1] = 0;
-                            expand[msgbuff.Length - 2] = 0;
+//                            //put crc vals in right place?
+//                            expand[msgbuff.Length - 1] = 0;
+//                            expand[msgbuff.Length - 2] = 0;
 
-                            msgbuff = expand;//point at the new larger buff
-                        }
+//                            msgbuff = expand;//point at the new larger buff
+//                        }
 
                         fact.Invoke(msgbuff);
                     }
@@ -969,12 +978,22 @@ namespace MAVLink
             return valid;
         }
 
+        private byte[] ReadSignature()
+        {
+            var sigBuf = new byte[Constants.MAVLINK_SIGNATURE_BLOCK_LEN];
+            Read(sigBuf, 0, Constants.MAVLINK_SIGNATURE_BLOCK_LEN);
+            return sigBuf;
+        }
+
+        private System.Collections.Concurrent.ConcurrentStack<byte[]> myHeaders = new System.Collections.Concurrent.ConcurrentStack<byte[]>();
+
         private bool FinishMav20(out byte[] packetBuff)
         {
-            bool validPacket = false;
+            bool validPacket = false, truncated = false;
             int byteCount = 0;
             int payloadLen = ReadByte();//read the payload size
-            int packSize;
+            int packSize, remaining;
+
 
             //create buffer the right size.
             //entire packet = headerSize + payload + 2 (crc is +2)
@@ -982,30 +1001,87 @@ namespace MAVLink
             //**TODO: re-use buffer to reduce GC!  
             //**TODO: init one buffer big enough for any possible msg.
 
+            byte[] header;
+
+            if (!myHeaders.TryPop(out header))
+                header = new byte[Constants.MAVLINK_CORE_HEADER_LEN+1];
+
+            header[1] = (byte)payloadLen;
+
+            //read reast of header (already read the payload len)
+            byteCount += Read(header, 2, Constants.MAVLINK_CORE_HEADER_LEN-1);
+
+            var msgID = (MAVLink.MAVLINK_MSG_ID)
+                        (header[7]
+                        + (header[8] << 8)
+                        + (header[9] << 16));
+
+            //Debug.WriteLine($"got trunctated msg (v2.0): {msgID}");
+
+            var info = Constants.MAVLINK_MESSAGE_INFOS.FirstOrDefault(m => m.msgid == (uint)msgID);
+
+
+            remaining = packSize;
+
             //**TODO: check here for trailing zero's trunctation? (avoid a copy later)
+            //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
+            if (truncated = info.length > payloadLen)
+            {
+#if DEBUG_PRINT
+                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
+#endif
+
+                ////create a buffer the correct size
+                //var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
+                packSize += (int)info.length - payloadLen;
+
+                ////copy the orginal
+                //msgbuff.CopyTo(expand, 0);
+
+                ////put crc vals in right place?
+                //expand[msgbuff.Length - 1] = 0;
+                //expand[msgbuff.Length - 2] = 0;
+
+                //msgbuff = expand;//point at the new larger buff
+            }
 
             packetBuff = new byte[packSize + 1];//+ 1 for start byte
+
+            header.CopyTo(packetBuff, 0);
+            myHeaders.Push(header);
+
             packetBuff[0] = Constants.MAVLINK_STX;
 
             //store the length val in the buffer
-            packetBuff[1] = (byte)payloadLen;
+            //packetBuff[1] = (byte)payloadLen;
+
 
             //read the rest of the packet
-            byteCount = Read(packetBuff, 2, packSize - 1);
+            byteCount += Read(packetBuff, header.Length, payloadLen+2);
             totalBytesRx += (uint)byteCount;
-            var msgID = (MAVLink.MAVLINK_MSG_ID)
+            msgID = (MAVLink.MAVLINK_MSG_ID)
                         (packetBuff[7]
                         + (packetBuff[8] << 8)
                         + (packetBuff[9] << 16));
 
             try
             {
-                validPacket = packetBuff.crc_validate(msgID, packSize - 2, 1);
+                validPacket = packetBuff.crc_validate(msgID, remaining - 2, 1);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"error validating mav1.0: {ex}");
+                Debug.WriteLine($"error validating mav2.0: {ex}");
                 Debug.WriteLine($"msgID: {msgID}");
+            }
+
+            if(truncated)
+            {
+                var crc = header.Length + payloadLen;
+                //move crc bytes to end of buffer
+                packetBuff[packetBuff.Length - 2] = packetBuff[crc];
+                packetBuff[packetBuff.Length - 1] = packetBuff[crc + 1];
+                packetBuff[crc] = 0x0;
+                packetBuff[crc+1] = 0x0;
             }
 
             return validPacket;
