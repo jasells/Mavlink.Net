@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
-using MAVLink;
+using MavLinkNetGenerated;
 
 namespace MavLink.Net.Core
 {
@@ -16,7 +16,7 @@ namespace MavLink.Net.Core
     /// </summary>
     public class MavLinkManager: IDisposable
     {
-        public const byte MavStartByte = MAVLink.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
+        public const byte MavStartByte = MavLinkNetGenerated.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
         public const byte MavStartByte20 = Constants.MAVLINK_STX;
 
         /// <summary>
@@ -165,7 +165,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a mavlink_mission_ack_t message is received
         /// </summary>
-        public event MavLinkMessageHandler<MAVLink.mavlink_mission_ack_t> MissionAckRx
+        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_mission_ack_t> MissionAckRx
         {
             add
             {
@@ -183,7 +183,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a CMD_ACK message is received
         /// </summary>
-        public event MavLinkMessageHandler<MAVLink.mavlink_command_ack_t> CmdAckRx
+        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t> CmdAckRx
         {
             add
             {
@@ -201,7 +201,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a heartbeat message is received
         /// </summary>
-        public event MavLinkMessageHandler<MAVLink.mavlink_heartbeat_t> HeartBeatRx
+        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_heartbeat_t> HeartBeatRx
         {
             add
             {
@@ -668,8 +668,8 @@ namespace MavLink.Net.Core
             {
                 //call the utility to "cast" the buff to the struct
                 //must use start offset = 5 since we don't include the MavStartByte in the buffer.
-                MAVLink.mavlink_heartbeat_t MavStruct =
-                                        ByteArrayToStructure<MAVLink.mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0]));
+                MavLinkNetGenerated.mavlink_heartbeat_t MavStruct =
+                                        ByteArrayToStructure<MavLinkNetGenerated.mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 var hb = new HeartbeatEventArgs(MavStruct, buffer );
                 myHeartBeatRx(hb);
@@ -686,7 +686,7 @@ namespace MavLink.Net.Core
             if (this.mySystemStatusRx != null)
             {
                 //call the utility to "cast" the buff to the struct
-                MAVLink.mavlink_sys_status_t MavStruct = 
+                MavLinkNetGenerated.mavlink_sys_status_t MavStruct = 
                                             ByteArrayToStructure<mavlink_sys_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer ));
@@ -703,7 +703,7 @@ namespace MavLink.Net.Core
             if (this.myGpsStatusRx != null)
             {
                 //call the utility to "cast" the buff to the struct
-                MAVLink.mavlink_gps_status_t MavStruct =
+                MavLinkNetGenerated.mavlink_gps_status_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myGpsStatusRx(new GpsEventArgs(MavStruct, buffer ));
@@ -720,7 +720,7 @@ namespace MavLink.Net.Core
             if (this.myGpsRawIntRx != null)
             {
                 //"cast" the buff to the struct
-                MAVLink.mavlink_gps_raw_int_t MavStruct =
+                MavLinkNetGenerated.mavlink_gps_raw_int_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer ));
@@ -737,7 +737,7 @@ namespace MavLink.Net.Core
             if (this.mySystemStatusRx != null)
             {
                 //"cast" the buff to the struct
-                MAVLink.mavlink_statustext_t MavStruct =
+                MavLinkNetGenerated.mavlink_statustext_t MavStruct =
                                             ByteArrayToStructure<mavlink_statustext_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer ));
@@ -922,7 +922,7 @@ namespace MavLink.Net.Core
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
-                    var msgID = (MAVLink.MAVLINK_MSG_ID)
+                    var msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
                                 (msgbuff[7]
                                 + (msgbuff[8] << 8)
                                 + (msgbuff[9] << 16)); 
@@ -933,32 +933,7 @@ namespace MavLink.Net.Core
 #endif
 
                     MessageFactories.TryGetValue(msgID, out fact);
-
-                    if (fact != null)
-                    {
-                        //only do this if we actually are handling the msg
-//                        var info = Constants.MAVLINK_MESSAGE_INFOS.First(m => m.msgid == (uint)msgID);
-//                        //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
-//                        if (info.length > msgbuff[1])
-//                        {
-//#if DEBUG_PRINT
-//                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
-//#endif                           
-//                            //create a buffer the correct size
-//                            var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
-
-//                            //copy the orginal
-//                            msgbuff.CopyTo(expand, 0);
-
-//                            //put crc vals in right place?
-//                            expand[msgbuff.Length - 1] = 0;
-//                            expand[msgbuff.Length - 2] = 0;
-
-//                            msgbuff = expand;//point at the new larger buff
-//                        }
-
-                        fact.Invoke(msgbuff);
-                    }
+                    fact?.Invoke(msgbuff);
                 });
 
                 // could recycle buffs here (@ end of event task)
@@ -990,27 +965,22 @@ namespace MavLink.Net.Core
         {
             bool validPacket = false, truncated = false;
             int byteCount = 0;
-            int payloadLen = ReadByte();//read the payload size
+            int payloadLen;// = ReadByte();//read the payload size
             int packSize, remaining;
 
-
-            //create buffer the right size.
-            //entire packet = headerSize + payload + 2 (crc is +2)
-            packSize = payloadLen + Constants.MAVLINK_CORE_HEADER_LEN + 2;
             //**TODO: re-use buffer to reduce GC!  
-            //**TODO: init one buffer big enough for any possible msg.
-
+            //**TODO: init one buffer big enough for any possible msg.?
             byte[] header;
 
             if (!myHeaders.TryPop(out header))
                 header = new byte[Constants.MAVLINK_CORE_HEADER_LEN+1];
 
-            header[1] = (byte)payloadLen;
-
             //read reast of header (already read the payload len)
-            byteCount += Read(header, 2, Constants.MAVLINK_CORE_HEADER_LEN-1);
+            byteCount += Read(header, 1, Constants.MAVLINK_CORE_HEADER_LEN);
 
-            var msgID = (MAVLink.MAVLINK_MSG_ID)
+            payloadLen = header[1];
+
+            var msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
                         (header[7]
                         + (header[8] << 8)
                         + (header[9] << 16));
@@ -1019,29 +989,19 @@ namespace MavLink.Net.Core
 
             var info = Constants.MAVLINK_MESSAGE_INFOS.FirstOrDefault(m => m.msgid == (uint)msgID);
 
-
-            remaining = packSize;
+            //create buffer the right size.
+            //entire packet = headerSize + payload + 2 (crc is +2)
+            remaining = packSize = payloadLen + Constants.MAVLINK_CORE_HEADER_LEN + 2;
 
             //**TODO: check here for trailing zero's trunctation? (avoid a copy later)
             //must check for trunctated packets!  mavlink2.0 will drop trailing 0's....  grrr
             if (truncated = info.length > payloadLen)
             {
 #if DEBUG_PRINT
-                            Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
+                Debug.WriteLine($"got trunctated msg (v2.0): {msgID}, len: {msgbuff[1]}, expected: {info.length}");
 #endif
-
                 ////create a buffer the correct size
-                //var expand = new byte[info.length - msgbuff[1] + msgbuff.Length];
                 packSize += (int)info.length - payloadLen;
-
-                ////copy the orginal
-                //msgbuff.CopyTo(expand, 0);
-
-                ////put crc vals in right place?
-                //expand[msgbuff.Length - 1] = 0;
-                //expand[msgbuff.Length - 2] = 0;
-
-                //msgbuff = expand;//point at the new larger buff
             }
 
             packetBuff = new byte[packSize + 1];//+ 1 for start byte
@@ -1051,14 +1011,10 @@ namespace MavLink.Net.Core
 
             packetBuff[0] = Constants.MAVLINK_STX;
 
-            //store the length val in the buffer
-            //packetBuff[1] = (byte)payloadLen;
-
-
             //read the rest of the packet
             byteCount += Read(packetBuff, header.Length, payloadLen+2);
             totalBytesRx += (uint)byteCount;
-            msgID = (MAVLink.MAVLINK_MSG_ID)
+            msgID = (MavLinkNetGenerated.MAVLINK_MSG_ID)
                         (packetBuff[7]
                         + (packetBuff[8] << 8)
                         + (packetBuff[9] << 16));
@@ -1182,7 +1138,7 @@ namespace MavLink.Net.Core
             catch(Exception ex)
             {
                 Debug.WriteLine($"error validating mav1.0: {ex}");
-                Debug.WriteLine($"msgID: {(MAVLink.MAVLINK_MSG_ID)packetBuff[5]}");
+                Debug.WriteLine($"msgID: {(MavLinkNetGenerated.MAVLINK_MSG_ID)packetBuff[5]}");
             }
 
             return validPacket;

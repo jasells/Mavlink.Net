@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MavLink.Net.Core;
-using MAVLink;
+using MavLinkNetGenerated;
 using Debug = System.Diagnostics.Debug;
 
-namespace MAVLink.Extensions
+namespace MavLinkNetGenerated.Extensions
 {
     /// <summary>
     /// Provides interface for controlling a MAV via MavLink data link.
@@ -228,9 +228,9 @@ namespace MAVLink.Extensions
 
         protected virtual void RequestMavlink20()
         {
-            MavLinkManager.MavLinkMessageHandler<MAVLink.mavlink_command_ack_t> ack = null;
+            MavLinkManager.MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t> ack = null;
 
-            ack = new MavLinkManager.MavLinkMessageHandler<MAVLink.mavlink_command_ack_t>((e) =>
+            ack = new MavLinkManager.MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t>((e) =>
             {
                 if (e.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
                 {
@@ -487,14 +487,14 @@ namespace MAVLink.Extensions
         /// </summary>
         /// <param name="id"></param>
         /// <param name="hzrate"></param>
-        public void RequestDatastream(MAVLink.MAV_DATA_STREAM id, int hzrate)
+        public void RequestDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id, int hzrate)
         {
             RequestDatastream(id, hzrate, true);
 
             TMstreamEnabled = true;
         }
 
-        public void StopDatastream(MAVLink.MAV_DATA_STREAM id)
+        public void StopDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id)
         {
             RequestDatastream(id, 1, false);
 
@@ -507,7 +507,7 @@ namespace MAVLink.Extensions
         /// <param name="id"></param>
         /// <param name="hzrate"></param>
         /// <param name="startStop"></param>
-        private void RequestDatastream(MAVLink.MAV_DATA_STREAM id, int hzrate, bool start)
+        private void RequestDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id, int hzrate, bool start)
         {
             //var interval = new mavlink_command_int_t()
             //{
@@ -728,7 +728,7 @@ namespace MAVLink.Extensions
         /// Set the flight mode
         /// </summary>
         /// <param name="mode"></param>
-        public virtual void SetMode(MAVLink.ArduModes mode)
+        public virtual void SetMode(MavLinkNetGenerated.ArduModes mode)
         {
             mavlink_set_mode_t cmd = new mavlink_set_mode_t();
             cmd.base_mode = (byte)1;//????**TODO

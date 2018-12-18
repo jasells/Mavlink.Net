@@ -3,12 +3,20 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Runtime.InteropServices;
-using MAVLink;
+using MavLinkNetGenerated;
 
 namespace MavLink.Net.Core
 {
     public static class PacketFactory2
     {
+        /// <summary>
+        /// Creates a MavLink1.0 formatted packet
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="msg"></param>
+        /// <param name="msgID"></param>
+        /// <param name="sequence"></param>
+        /// <returns></returns>
         public static byte[] GenPacket<T>(this T msg, MAVLINK_MSG_ID msgID, byte sequence) where T: struct
         {
             int len = Marshal.SizeOf(msg);
@@ -53,6 +61,14 @@ namespace MavLink.Net.Core
             return packet;
         }
 
+        /// <summary>
+        /// Creates a formatted useing MavLink2.0 rules/formatting
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="msg"></param>
+        /// <param name="msgID"></param>
+        /// <param name="sequence"></param>
+        /// <returns></returns>
         public static byte[] GenPacket20<T>(this T msg, MAVLINK_MSG_ID msgID, byte sequence)
         {
             int len = Marshal.SizeOf(msg);
@@ -105,76 +121,4 @@ namespace MavLink.Net.Core
             return packet;
         }
     }
-
-    //public class PacketFactory//:CrcCalc
-    //{
-
-    //    public byte[] GenerateMAVLinkPacket(byte messageType, object indata, byte sequence)
-    //    {
-    //        return GenerateMAVLinkPacket((MAVLINK_MSG_ID)messageType, indata, sequence);
-    //    }
-
-    //    /// <summary>
-    //    /// defined as the leading byte of a Mavlink 1.0 packet
-    //    ///http://www.qgroundcontrol.org/mavlink/start
-    //    /// </summary>
-    //    public const byte MavStartByte = MAVLink.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
-    //    public const byte MavStartByte20 = Constants.MAVLINK_STX;
-
-    //    public byte[] GenerateMAVLinkPacket(MAVLINK_MSG_ID messageType, object indata, byte sequence)
-    //    {
-    //        byte[] data;
-
-    //        data = StructureToByteArray(indata);
-
-    //        byte[] packet = new byte[data.Length + 6 + 2];
-
-    //        packet[0] = MavStartByte;
-    //        packet[1] = (byte)data.Length;
-    //        packet[2] = (byte)sequence;
-
-    //        //++packetcount;
-
-    //        //**JASells: this value to ID a GCS?
-    //        packet[3] = 255; // this is always 255 - MYGCS
-    //        packet[4] = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER;
-    //        packet[5] = (byte)messageType;
-
-    //        data.CopyTo(packet, 6);
-    //        int i = packet[1] + 6;//packet length - crc bytes
-
-    //        ushort checksum = packet.crc_calculate(i);
-    //        //ushort checksum = crc_calculate(packet, i);
-
-    //        //add the msg specific crc val to the packet crc calc...
-    //        //checksum = crc_accumulate(Constants.MAVLINK_MESSAGE_CRCS[(int)messageType], checksum);
-    //        //pre-computed crc's are now in the messageInfo obj's
-    //        checksum = MavlinkCRC.crc_accumulate(Constants.MAVLINK_MESSAGE_INFOS.First(msg => msg.msgid == (uint)messageType).crc, checksum);
-
-
-    //        //copy the crc bytes to the buffer
-
-    //        packet[i] = (byte)(checksum & 0xFF); ///< High byte;
-    //        ++i;
-    //        packet[i] = (byte)(checksum >> 8); ///< Low byte;
-
-    //        return packet;
-    //    }
-
-    //    /// <summary>
-    //    /// Convert a struct to an array of bytes, struct fields being reperesented in 
-    //    /// little endian (LSB first)
-    //    /// </summary>
-    //    /// <remarks>Note - assumes little endian host order</remarks>
-    //    public byte[] StructureToByteArray(object obj)
-    //    {
-    //        int len = Marshal.SizeOf(obj);
-    //        byte[] arr = new byte[len];
-    //        IntPtr ptr = Marshal.AllocHGlobal(len);
-    //        Marshal.StructureToPtr(obj, ptr, true);
-    //        Marshal.Copy(ptr, arr, 0, len);
-    //        Marshal.FreeHGlobal(ptr);
-    //        return arr;
-    //    }
-    //}
 }

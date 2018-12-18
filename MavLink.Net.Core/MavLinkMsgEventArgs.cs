@@ -1,5 +1,5 @@
 ﻿using MavLink.Net.Core;
-using MAVLink;
+using MavLinkNetGenerated;
 using System;
 using System.Collections.Generic;
 using System.Linq;

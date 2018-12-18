@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 
-using MAVLink;
+using MavLinkNetGenerated;
 using System.Threading;
 using MavLink.Net.Core;
 
-namespace MAVLink.Extensions
+namespace MavLinkNetGenerated.Extensions
 {
     /// <summary>
     /// specifc impl for Iris quad copter controll
@@ -432,7 +432,7 @@ namespace MAVLink.Extensions
 
             RequestAutoPilotVersion();
 
-            var pReq = new MAVLink.mavlink_param_request_read_t()
+            var pReq = new MavLinkNetGenerated.mavlink_param_request_read_t()
             {
                 target_component = ComponetID,
                 target_system = SystemID,

@@ -1,5 +1,5 @@
 ﻿
-using MAVLink;
+using MavLinkNetGenerated;
 
 namespace MavLink.Net.Core
 {
