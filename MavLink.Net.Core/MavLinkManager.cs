@@ -170,6 +170,8 @@ namespace MavLink.Net.Core
             public byte[] Packet { get; protected set; }
 
             public SignatureBlock Signature { get; internal protected set; }
+
+            public bool HasSignature { get => Signature != null; }
         };
         
         /// <summary>
@@ -535,7 +537,8 @@ namespace MavLink.Net.Core
         {
             myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
                                 ByteArrayToStructure<mavlink_param_value_t>(buffer, GetPayloadOffset(buffer[0])),
-                                buffer));
+                                buffer)
+            { Signature = rawSignature?.DeserializeSignature(buffer) });
         }
 
         private void RaiseAutoPilotVersion(byte[] buffer, byte[] rawSignature)
@@ -687,7 +690,7 @@ namespace MavLink.Net.Core
                                         ByteArrayToStructure<mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0])),
                                         buffer)
                                     {
-                                        Signature = rawSignature?.DeserializeSignature()
+                                        Signature = rawSignature?.DeserializeSignature(buffer)
                                     });
         }
 
