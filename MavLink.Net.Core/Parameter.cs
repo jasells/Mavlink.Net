@@ -40,7 +40,7 @@ namespace MavLink.Net.Core
 
         public Parameter(MavLinkNetGenerated.mavlink_param_value_t p) :this(p, null) {  }
 
-        internal Parameter(MavLinkNetGenerated.mavlink_param_value_t p, byte[] packet) :base(p, packet) {}
+        internal Parameter(MavLinkNetGenerated.mavlink_param_value_t p, byte[] packet) :base(p, MAVLINK_MSG_ID.PARAM_VALUE, packet) {}
 
         //public void Update(MAVLink.mavlink_param_value_t p) { MavLinkMessage = p; }
         public dynamic Value

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using MavLinkNetGenerated;
+using MavLink.Net.Core.Serializers;
 
 namespace MavLink.Net.Core
 {
@@ -86,7 +87,7 @@ namespace MavLink.Net.Core
         /// generic container for the MavLink msgs to be passed via events.
         /// </summary>
         /// <typeparam name="TMavlinkMessageStruct"></typeparam>
-        public class MavlinkMsgEventArgs<TMavlinkMessageStruct> where TMavlinkMessageStruct: struct
+        public class MavlinkMsgEventArgs<TMavlinkMessageStruct> where TMavlinkMessageStruct : struct
         {
             //**TODO: may need to add a "valid" flag so we can still send msgs that didn't pass crc
             //check for some reason.  This seems to occur frequently, not sure if it is the algo, or
@@ -107,16 +108,22 @@ namespace MavLink.Net.Core
             /// </summary>
             public byte ComponentID { get { return Packet[3 + Offset]; } }
 
+            public MAVLINK_MSG_ID MessageID { get; internal protected set; }
+
+            public IncompatibilityFlags IncompatibilityFlags { get; set; }
+
+            public byte CompatibilityFlags { get; set; }
+
             /// <summary>
             /// For tracking packet drops...
             /// </summary>
-            public byte SequenceNum { get { return Packet[1 + Offset]; } } 
+            public byte SequenceNum { get { return Packet[1 + Offset]; } }
 
             public MavlinkWireVersion Version
             {
                 get => myVersion;
 
-                internal  protected set
+                internal protected set
                 {
                     myVersion = value;
 
@@ -135,24 +142,34 @@ namespace MavLink.Net.Core
             /// </summary>
             /// <param name="myMsg"></param>
             /// <param name="sourceBuff"> DO NOT INCLUDE start-byte!</param>
-            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, byte[] sourceBuff)
+            public MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, MAVLINK_MSG_ID msgID, byte[] sourceBuff)
             {
                 MavLinkMessage = myMsg;
-                //Version = version;
+                MessageID = msgID;
+
                 Version = sourceBuff[0] != 0 ? (MavlinkWireVersion)sourceBuff[0] : MavlinkWireVersion.Mavlink10;
 
                 //make sure any place holder buffers given are long enough
-                if(sourceBuff == null || sourceBuff.Length < Offset)
+                if (sourceBuff == null || sourceBuff.Length < Offset)
                 {
                     var newBuf = new byte[sourceBuff.Length + Offset];
                     sourceBuff.CopyTo(newBuf, 0);
                     sourceBuff = newBuf;
                 }
 
+                if (Version == MavlinkWireVersion.Mavlink20)
+                {
+                    IncompatibilityFlags = (IncompatibilityFlags)sourceBuff[2];
+                    CompatibilityFlags = sourceBuff[3];
+                }
+
                 Packet = sourceBuff;
             }
 
+            //if we get rid of this property, it will be easier to recycle buffers!
             public byte[] Packet { get; protected set; }
+
+            public SignatureBlock Signature { get; internal protected set; }
         };
         
         /// <summary>
@@ -430,7 +447,7 @@ namespace MavLink.Net.Core
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private delegate void MavLinkStructFactory(byte[] buffer);//, out object MavStruct);
+        private delegate void MavLinkStructFactory(byte[] buffer, byte[] rawSignature = null);//, out object MavStruct);
 
         /// <summary>
         /// Holds refs to the different event raising methods, and ensures that the MessageID
@@ -514,17 +531,18 @@ namespace MavLink.Net.Core
 
         //**TODO: create a method for correct header size.... 1.0 vs. 2.0
 
-        private void RaiseParamRx(byte[] buffer)
+        private void RaiseParamRx(byte[] buffer, byte[] rawSignature)
         {
             myParamRx?.Invoke(new MavLink.Net.Core.Parameter(
                                 ByteArrayToStructure<mavlink_param_value_t>(buffer, GetPayloadOffset(buffer[0])),
                                 buffer));
         }
 
-        private void RaiseAutoPilotVersion(byte[] buffer)
+        private void RaiseAutoPilotVersion(byte[] buffer, byte[] rawSignature)
         {
             myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
                                             ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, GetPayloadOffset(buffer[0])),
+                                            MAVLINK_MSG_ID.AUTOPILOT_VERSION,
                                             buffer));
         }
 
@@ -532,7 +550,7 @@ namespace MavLink.Net.Core
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseMissionAck(byte[] buffer)
+        private void RaiseMissionAck(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myMissionAckRx != null)
@@ -550,7 +568,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseScaledImuRx(byte[] buffer)
+        private void RaiseScaledImuRx(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myScaledImuRx != null)
@@ -568,7 +586,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseRcRawChanRx(byte[] buffer)
+        private void RaiseRcRawChanRx(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myRcRawChanRx != null)
@@ -582,7 +600,7 @@ namespace MavLink.Net.Core
             }
         }
 
-        private void RaiseRcChanRx(byte[] buffer)
+        private void RaiseRcChanRx(byte[] buffer, byte[] rawSignature)
         {
             myRcChanRx?.Invoke(new RcChanEventArgs(
                                     ByteArrayToStructure<mavlink_rc_channels_t>(buffer, GetPayloadOffset(buffer[0])),
@@ -593,7 +611,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseVfrHud(byte[] buffer)
+        private void RaiseVfrHud(byte[] buffer, byte[] rawSignature)
         {
             VfrHudEventArgs args;
             //raise the event
@@ -606,7 +624,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseCmdAck(byte[] buffer)
+        private void RaiseCmdAck(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myCmdAckRx != null)
@@ -624,7 +642,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSensorOffsets(byte[] buffer)
+        private void RaiseSensorOffsets(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.mySensorOffsetsRx != null)
@@ -642,7 +660,7 @@ namespace MavLink.Net.Core
         /// raises an event when MAVLINK_MSG_ID.ATTITUDE received
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseAttitude(byte[] buffer)
+        private void RaiseAttitude(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myAttitudeRx != null)
@@ -661,26 +679,23 @@ namespace MavLink.Net.Core
         /// </summary>
         /// <param name="buffer"></param>
         /// <param name="MavStruct"></param>
-        private void RaiseHeartbeat(byte[] buffer)//, out object MavStruct)
+        private void RaiseHeartbeat(byte[] buffer, byte[] rawSignature)//, out object MavStruct)
         {
+            HeartbeatEventArgs hb;
             //raise the event
-            if (this.myHeartBeatRx != null)
-            {
-                //call the utility to "cast" the buff to the struct
-                //must use start offset = 5 since we don't include the MavStartByte in the buffer.
-                MavLinkNetGenerated.mavlink_heartbeat_t MavStruct =
-                                        ByteArrayToStructure<MavLinkNetGenerated.mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0]));
-
-                var hb = new HeartbeatEventArgs(MavStruct, buffer );
-                myHeartBeatRx(hb);
-            }
+            myHeartBeatRx?.Invoke(hb = new HeartbeatEventArgs(
+                                        ByteArrayToStructure<mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0])),
+                                        buffer)
+                                    {
+                                        Signature = rawSignature?.DeserializeSignature()
+                                    });
         }
 
         /// <summary>
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseSysStatus(byte[] buffer)
+        private void RaiseSysStatus(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -697,7 +712,7 @@ namespace MavLink.Net.Core
         /// Raisess the System Status event.
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsStatus(byte[] buffer)
+        private void RaiseGpsStatus(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myGpsStatusRx != null)
@@ -714,7 +729,7 @@ namespace MavLink.Net.Core
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseGpsRawInt(byte[] buffer)
+        private void RaiseGpsRawInt(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.myGpsRawIntRx != null)
@@ -731,7 +746,7 @@ namespace MavLink.Net.Core
         /// 
         /// </summary>
         /// <param name="buffer"></param>
-        private void RaiseStatusTxt(byte[] buffer)
+        private void RaiseStatusTxt(byte[] buffer, byte[] rawSignature)
         {
             //raise the event
             if (this.mySystemStatusRx != null)
@@ -919,6 +934,9 @@ namespace MavLink.Net.Core
                     sig = ReadSignature();
                 }
 
+                //*TODO: this needs to be in a grown-up thread to maintain msg sequence
+                // and properly check timestamps of signed packets.  Use a concurrent queue to 
+                // create a pipeline instead of doing read & validation/eventdispatch on a single thread.
                 Task.Run(() =>
                 {
                     MavLinkStructFactory fact;
@@ -930,9 +948,9 @@ namespace MavLink.Net.Core
                     Debug.WriteLine($"got msg (v2.0): {msgID}");
                     Debug.WriteLine($"sequence #: {packetBuff[4]}");
 #endif
-
+                    //sig?.DeserializeSignature();
                     MessageFactories.TryGetValue(msgID, out fact);
-                    fact?.Invoke(msgbuff);
+                    fact?.Invoke(msgbuff, sig);
                 });
 
                 // could recycle buffs here (@ end of event task)
