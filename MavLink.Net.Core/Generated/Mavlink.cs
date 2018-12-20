@@ -4,7 +4,7 @@ using System.Text;
 using System.Runtime.InteropServices;
 using System.ComponentModel;
 
-namespace MavLinkNetGenerated
+namespace MavLink.Net.Generated
 {
 	public static class Constants
 	{

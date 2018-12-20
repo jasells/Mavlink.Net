@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
-using MavLinkNetGenerated;
+using MavLink.Net.Generated;
 using MavLink.Net.Core.Serializers;
 
 namespace MavLink.Net.Core
@@ -17,7 +17,7 @@ namespace MavLink.Net.Core
     /// </summary>
     public class MavLinkManager: IDisposable
     {
-        public const byte MavStartByte = MavLinkNetGenerated.Constants.MAVLINK_STX_MAVLINK1;//0xFE;
+        public const byte MavStartByte = Constants.MAVLINK_STX_MAVLINK1;//0xFE;
         public const byte MavStartByte20 = Constants.MAVLINK_STX;
 
         /// <summary>
@@ -182,7 +182,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a mavlink_mission_ack_t message is received
         /// </summary>
-        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_mission_ack_t> MissionAckRx
+        public event MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckRx
         {
             add
             {
@@ -200,7 +200,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a CMD_ACK message is received
         /// </summary>
-        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t> CmdAckRx
+        public event MavLinkMessageHandler<mavlink_command_ack_t> CmdAckRx
         {
             add
             {
@@ -218,7 +218,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a heartbeat message is received
         /// </summary>
-        public event MavLinkMessageHandler<MavLinkNetGenerated.mavlink_heartbeat_t> HeartBeatRx
+        public event MavLinkMessageHandler<mavlink_heartbeat_t> HeartBeatRx
         {
             add
             {
@@ -701,7 +701,7 @@ namespace MavLink.Net.Core
             if (this.mySystemStatusRx != null)
             {
                 //call the utility to "cast" the buff to the struct
-                MavLinkNetGenerated.mavlink_sys_status_t MavStruct = 
+                mavlink_sys_status_t MavStruct = 
                                             ByteArrayToStructure<mavlink_sys_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer ));
@@ -718,7 +718,7 @@ namespace MavLink.Net.Core
             if (this.myGpsStatusRx != null)
             {
                 //call the utility to "cast" the buff to the struct
-                MavLinkNetGenerated.mavlink_gps_status_t MavStruct =
+                mavlink_gps_status_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myGpsStatusRx(new GpsEventArgs(MavStruct, buffer ));
@@ -735,7 +735,7 @@ namespace MavLink.Net.Core
             if (this.myGpsRawIntRx != null)
             {
                 //"cast" the buff to the struct
-                MavLinkNetGenerated.mavlink_gps_raw_int_t MavStruct =
+                mavlink_gps_raw_int_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer ));
@@ -752,7 +752,7 @@ namespace MavLink.Net.Core
             if (this.mySystemStatusRx != null)
             {
                 //"cast" the buff to the struct
-                MavLinkNetGenerated.mavlink_statustext_t MavStruct =
+                mavlink_statustext_t MavStruct =
                                             ByteArrayToStructure<mavlink_statustext_t>(buffer, GetPayloadOffset(buffer[0]));
 
                 myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer ));
@@ -1150,7 +1150,7 @@ namespace MavLink.Net.Core
             catch(Exception ex)
             {
                 Debug.WriteLine($"error validating mav1.0: {ex}");
-                Debug.WriteLine($"msgID: {(MavLinkNetGenerated.MAVLINK_MSG_ID)packetBuff[5]}");
+                Debug.WriteLine($"msgID: {(MAVLINK_MSG_ID)packetBuff[5]}");
             }
 
             return validPacket;

@@ -12,16 +12,16 @@ namespace MavLink.Net.Core
     /// </summary>
     public static class MavlinkUtil
     {
-        public static Type GetNativeType(this MavLinkNetGenerated.MAV_PARAM_TYPE paramType)
+        public static Type GetNativeType(this MavLink.Net.Generated.MAV_PARAM_TYPE paramType)
         {
             Type t;
 
             switch (paramType)
             {
-                case MavLinkNetGenerated.MAV_PARAM_TYPE.INT32:
+                case MavLink.Net.Generated.MAV_PARAM_TYPE.INT32:
                     t = typeof(int);
                     break;
-                case MavLinkNetGenerated.MAV_PARAM_TYPE.REAL32:
+                case MavLink.Net.Generated.MAV_PARAM_TYPE.REAL32:
                 default:
                     t = typeof(float);
                     break;

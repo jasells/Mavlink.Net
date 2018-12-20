@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace MavLinkNetGenerated
+namespace MavLink.Net.Generated
 {
     public class Units : Attribute
     {

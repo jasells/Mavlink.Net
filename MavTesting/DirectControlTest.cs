@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
-using MavLinkNetGenerated;
+using MavLink.Net.Generated;
 using MavLink.Net.Core;
 using MavLink.Net.Extensions;
 using System.Threading.Tasks;
@@ -136,7 +136,7 @@ namespace MavTesting
             //myLinkMan.PortError += portErrorhandler;
 
             //event handling assignments
-            hbHandler = new MavLinkManager.MavLinkMessageHandler<MavLinkNetGenerated.mavlink_heartbeat_t>(this.HeartBeatRx);
+            hbHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_heartbeat_t>(this.HeartBeatRx);
             myLinkMan.HeartBeatRx += hbHandler;
 
             systemStatusHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sys_status_t>(this.StatusHandler);
@@ -420,7 +420,7 @@ namespace MavTesting
         }
 
 
-        void getDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id, int hzrate)
+        void getDatastream(MAV_DATA_STREAM id, int hzrate)
         {
             if (pgdHeartBeat.SelectedObject == null || myMavCtl == null)
                 return;

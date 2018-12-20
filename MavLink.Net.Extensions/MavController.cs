@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MavLink.Net.Core;
-using MavLinkNetGenerated;
+using MavLink.Net.Generated;
 using Debug = System.Diagnostics.Debug;
 
 namespace MavLink.Net.Extensions
@@ -228,9 +228,9 @@ namespace MavLink.Net.Extensions
 
         protected virtual void RequestMavlink20()
         {
-            MavLinkManager.MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t> ack = null;
+            MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t> ack = null;
 
-            ack = new MavLinkManager.MavLinkMessageHandler<MavLinkNetGenerated.mavlink_command_ack_t>((e) =>
+            ack = new MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t>((e) =>
             {
                 if (e.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
                 {
@@ -487,14 +487,14 @@ namespace MavLink.Net.Extensions
         /// </summary>
         /// <param name="id"></param>
         /// <param name="hzrate"></param>
-        public void RequestDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id, int hzrate)
+        public void RequestDatastream(MAV_DATA_STREAM id, int hzrate)
         {
             RequestDatastream(id, hzrate, true);
 
             TMstreamEnabled = true;
         }
 
-        public void StopDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id)
+        public void StopDatastream(MAV_DATA_STREAM id)
         {
             RequestDatastream(id, 1, false);
 
@@ -507,7 +507,7 @@ namespace MavLink.Net.Extensions
         /// <param name="id"></param>
         /// <param name="hzrate"></param>
         /// <param name="startStop"></param>
-        private void RequestDatastream(MavLinkNetGenerated.MAV_DATA_STREAM id, int hzrate, bool start)
+        private void RequestDatastream(MAV_DATA_STREAM id, int hzrate, bool start)
         {
             //var interval = new mavlink_command_int_t()
             //{

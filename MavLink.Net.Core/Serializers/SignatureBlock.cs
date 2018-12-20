@@ -1,4 +1,4 @@
-﻿using MavLinkNetGenerated;
+﻿using MavLink.Net.Generated;
 using System;
 using System.Collections.Generic;
 using System.Text;

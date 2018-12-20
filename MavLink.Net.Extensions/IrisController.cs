@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 
-using MavLinkNetGenerated;
+using MavLink.Net.Generated;
 using System.Threading;
 using MavLink.Net.Core;
 
@@ -432,7 +432,7 @@ namespace MavLink.Net.Extensions
 
             RequestAutoPilotVersion();
 
-            var pReq = new MavLinkNetGenerated.mavlink_param_request_read_t()
+            var pReq = new mavlink_param_request_read_t()
             {
                 target_component = ComponetID,
                 target_system = SystemID,

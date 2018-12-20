@@ -1,4 +1,4 @@
-﻿using MavLinkNetGenerated;
+﻿using MavLink.Net.Generated;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -8,7 +8,7 @@ namespace MavLink.Net.Core
     /// <summary>
     /// ParamValue (downloink msg)?
     /// </summary>
-    public class Parameter : MavLinkManager.MavlinkMsgEventArgs<MavLinkNetGenerated.mavlink_param_value_t>
+    public class Parameter : MavLinkManager.MavlinkMsgEventArgs<mavlink_param_value_t>
     {
         /// <summary>
         /// the param_id
@@ -25,7 +25,7 @@ namespace MavLink.Net.Core
 
         public float RawVal { get => MavLinkMessage.param_value; }
 
-        public MavLinkNetGenerated.MAV_PARAM_TYPE ParameterType { get => (MavLinkNetGenerated.MAV_PARAM_TYPE)MavLinkMessage.param_type; }
+        public MAV_PARAM_TYPE ParameterType { get => (MAV_PARAM_TYPE)MavLinkMessage.param_type; }
 
         /// <summary>
         /// Total parameters onboard the source of this paramter
@@ -38,9 +38,9 @@ namespace MavLink.Net.Core
         public ushort Index { get => MavLinkMessage.param_index; }
 
 
-        public Parameter(MavLinkNetGenerated.mavlink_param_value_t p) :this(p, null) {  }
+        public Parameter(mavlink_param_value_t p) :this(p, null) {  }
 
-        internal Parameter(MavLinkNetGenerated.mavlink_param_value_t p, byte[] packet) :base(p, MAVLINK_MSG_ID.PARAM_VALUE, packet) {}
+        internal Parameter(mavlink_param_value_t p, byte[] packet) :base(p, MAVLINK_MSG_ID.PARAM_VALUE, packet) {}
 
         //public void Update(MAVLink.mavlink_param_value_t p) { MavLinkMessage = p; }
         public dynamic Value
@@ -49,12 +49,12 @@ namespace MavLink.Net.Core
             {
                 switch (ParameterType)
                 {
-                    case MavLinkNetGenerated.MAV_PARAM_TYPE.INT32:
+                    case MAV_PARAM_TYPE.INT32:
                         return (int)RawVal;// BitConverter.ToInt32(base.Packet, 5);
                         break;
                     case MAV_PARAM_TYPE.INT8:
                         return (byte)RawVal;
-                    case MavLinkNetGenerated.MAV_PARAM_TYPE.REAL32:
+                    case MAV_PARAM_TYPE.REAL32:
                     default:
                         return RawVal;// BitConverter.ToSingle(base.Packet, 5);
                         break;
