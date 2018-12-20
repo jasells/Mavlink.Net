@@ -306,9 +306,11 @@ namespace MavLink.Net.Core
     public class HeartbeatEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t>
     {
 
-        public HeartbeatEventArgs(MavlinkWireVersion version)
-            : base(new mavlink_heartbeat_t(), MAVLINK_MSG_ID.HEARTBEAT, new byte[] { 0, 0, 0, 0 })
-        { }
+        //public HeartbeatEventArgs(MavlinkWireVersion version)
+        //    : base(new mavlink_heartbeat_t(), MAVLINK_MSG_ID.HEARTBEAT, new byte[] { 0, 0, 0, 0 })
+        //{
+        //    ComponentID = 0;
+        //}
 
         public HeartbeatEventArgs(mavlink_heartbeat_t hb, byte[] buffer )
             :base(hb, MAVLINK_MSG_ID.HEARTBEAT, buffer)

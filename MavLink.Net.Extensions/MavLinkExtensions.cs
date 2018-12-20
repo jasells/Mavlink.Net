@@ -73,13 +73,19 @@ namespace MavLink.Net.Extensions
             : base(hb, buffer)
         { }
 
-        public ArduMegaHB(HeartbeatEventArgs hb) 
-            : base(hb.MavLinkMessage, hb.Packet)
-        { }
+        //public ArduMegaHB(HeartbeatEventArgs hb) 
+        //    : base(hb.Version)
+        //{ }
 
         public ArduMegaHB(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
-            : base(hb.MavLinkMessage, hb.Packet)
-        { }
+            : base(hb.MavLinkMessage, null)
+        {
+            ComponentID = hb.ComponentID;
+            SystemID = hb.SystemID;
+            SequenceNum = hb.SequenceNum;
+            Version = hb.Version;
+            Signature = hb.Signature;
+        }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
         {
@@ -89,8 +95,12 @@ namespace MavLink.Net.Extensions
         public void Update(HeartbeatEventArgs hb)
         {
             MavLinkMessage = hb.MavLinkMessage;
-            Packet = hb.Packet;
+            //Packet = hb.Packet;
+            Signature = hb.Signature;
             Version = hb.Version;
+            SequenceNum = hb.SequenceNum;
+            ComponentID = hb.ComponentID;
+            SystemID = hb.SystemID;
         }
 
         /// <summary>
@@ -108,12 +118,24 @@ namespace MavLink.Net.Extensions
             : base(hb, buffer) { }
 
         public RcRawChanUpdatableArgs(RcRawChanEventArgs chans  ) 
-            : base(chans.MavLinkMessage, chans.Packet)
-        { }
+            : base(chans.MavLinkMessage, null)
+        {
+            ComponentID = chans.ComponentID;
+            SystemID = chans.SystemID;
+            SequenceNum = chans.SequenceNum;
+            Version = chans.Version;
+            Signature = chans.Signature;
+        }
 
         public RcRawChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
-            : base(chans.MavLinkMessage, chans.Packet)
-        { }
+            : base(chans.MavLinkMessage, null)
+        {
+            ComponentID = chans.ComponentID;
+            SystemID = chans.SystemID;
+            SequenceNum = chans.SequenceNum;
+            Version = chans.Version;
+            Signature = chans.Signature;
+        }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
         {
@@ -122,11 +144,14 @@ namespace MavLink.Net.Extensions
 
         public void Update(RcRawChanEventArgs chans)
         {
-            lock (this)//not sure this is needed....
+            //lock (this)//not sure this is needed....
             {
                 MavLinkMessage = chans.MavLinkMessage;
-                Packet = chans.Packet;
+                ComponentID = chans.ComponentID;
+                SystemID = chans.SystemID;
+                SequenceNum = chans.SequenceNum;
                 Version = chans.Version;
+                Signature = chans.Signature;
             }
         }
     }
@@ -140,12 +165,24 @@ namespace MavLink.Net.Extensions
             : base(chans, buffer) { }
 
         public IrisRcChanUpdatableArgs(RcChanEventArgs chans)
-            : base(chans.MavLinkMessage, chans.Packet)
-        { }
+            : base(chans.MavLinkMessage, null)
+        {
+            ComponentID = chans.ComponentID;
+            SystemID = chans.SystemID;
+            SequenceNum = chans.SequenceNum;
+            Version = chans.Version;
+            Signature = chans.Signature;
+        }
 
         public IrisRcChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
-            : base(chans.MavLinkMessage, chans.Packet)
-        { }
+            : base(chans.MavLinkMessage, null)
+        {
+            ComponentID = chans.ComponentID;
+            SystemID = chans.SystemID;
+            SequenceNum = chans.SequenceNum;
+            Version = chans.Version;
+            Signature = chans.Signature;
+        }
 
         public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
         {
@@ -157,7 +194,11 @@ namespace MavLink.Net.Extensions
             //lock (this)//not sure this is needed....
             {
                 MavLinkMessage = chans.MavLinkMessage;
-                Packet = chans.Packet;
+                ComponentID = chans.ComponentID;
+                SystemID = chans.SystemID;
+                SequenceNum = chans.SequenceNum;
+                Version = chans.Version;
+                Signature = chans.Signature;
             }
         }
 

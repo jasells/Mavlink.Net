@@ -390,7 +390,7 @@ namespace MavTesting
                     {
                         //var v = e.MavLinkMessage.flight_sw_version;
                         //System.Diagnostics.Debug.WriteLine($" ardupilot version: {v >> 24}.{(v >> 16) & 0xff}.{(v>>8) & 0xff}");
-                        var apv = new MavLink.Net.Extensions.ArduPilotVersion(e.MavLinkMessage, e.Packet);
+                        var apv = new ArduPilotVersion(e);
                         System.Diagnostics.Debug.WriteLine($" ardupilot version: {apv}");
                     };
 

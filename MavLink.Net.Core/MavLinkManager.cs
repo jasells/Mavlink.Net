@@ -101,12 +101,12 @@ namespace MavLink.Net.Core
             /// <summary>
             /// System Id of msg sender
             /// </summary>
-            public byte SystemID { get { return Packet[2 + Offset]; } }
+            public byte SystemID { get; set; }
 
             /// <summary>
             /// Component ID of the source of msg on sender
             /// </summary>
-            public byte ComponentID { get { return Packet[3 + Offset]; } }
+            public byte ComponentID { get; set; }
 
             public MAVLINK_MSG_ID MessageID { get; internal protected set; }
 
@@ -117,7 +117,7 @@ namespace MavLink.Net.Core
             /// <summary>
             /// For tracking packet drops...
             /// </summary>
-            public byte SequenceNum { get { return Packet[1 + Offset]; } }
+            public byte SequenceNum { get; set; }
 
             public MavlinkWireVersion Version
             {
@@ -146,16 +146,17 @@ namespace MavLink.Net.Core
             {
                 MavLinkMessage = myMsg;
                 MessageID = msgID;
-
-                Version = sourceBuff[0] != 0 ? (MavlinkWireVersion)sourceBuff[0] : MavlinkWireVersion.Mavlink10;
-
+                
                 //make sure any place holder buffers given are long enough
                 if (sourceBuff == null || sourceBuff.Length < Offset)
                 {
-                    var newBuf = new byte[sourceBuff.Length + Offset];
-                    sourceBuff.CopyTo(newBuf, 0);
+                    int val = sourceBuff != null? sourceBuff.Length: Constants.MAVLINK_CORE_HEADER_LEN;
+                    var newBuf = new byte[ Offset + val];
+                    sourceBuff?.CopyTo(newBuf, 0);
                     sourceBuff = newBuf;
                 }
+
+                Version = sourceBuff[0] != 0 ? (MavlinkWireVersion)sourceBuff[0] : MavlinkWireVersion.Mavlink10;
 
                 if (Version == MavlinkWireVersion.Mavlink20)
                 {
@@ -163,11 +164,14 @@ namespace MavLink.Net.Core
                     CompatibilityFlags = sourceBuff[3];
                 }
 
-                Packet = sourceBuff;
+                SequenceNum = sourceBuff[1 + Offset];
+                SystemID = sourceBuff[2 + Offset];
+                ComponentID = sourceBuff[3 + Offset];
+                //Packet = sourceBuff;
             }
 
             //if we get rid of this property, it will be easier to recycle buffers!
-            public byte[] Packet { get; protected set; }
+            //public byte[] Packet { get; protected set; }
 
             public SignatureBlock Signature { get; internal protected set; }
 
@@ -546,7 +550,8 @@ namespace MavLink.Net.Core
             myAutopilotVersionRx?.Invoke(new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(
                                             ByteArrayToStructure<mavlink_autopilot_version_t>(buffer, GetPayloadOffset(buffer[0])),
                                             MAVLINK_MSG_ID.AUTOPILOT_VERSION,
-                                            buffer));
+                                            buffer)
+            { Signature = rawSignature?.DeserializeSignature(buffer) });
         }
 
         /// <summary>
@@ -563,7 +568,7 @@ namespace MavLink.Net.Core
                 mavlink_mission_ack_t MavStruct =
                                             ByteArrayToStructure<mavlink_mission_ack_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer ));
+                myMissionAckRx(new MissionAckventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -581,7 +586,7 @@ namespace MavLink.Net.Core
                 mavlink_scaled_imu_t MavStruct =
                                             ByteArrayToStructure<mavlink_scaled_imu_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer ));
+                myScaledImuRx(new ScaledIMUEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -599,7 +604,7 @@ namespace MavLink.Net.Core
                 mavlink_rc_channels_raw_t MavStruct = 
                                             ByteArrayToStructure<mavlink_rc_channels_raw_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer ));
+                myRcRawChanRx(new RcRawChanEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -607,7 +612,8 @@ namespace MavLink.Net.Core
         {
             myRcChanRx?.Invoke(new RcChanEventArgs(
                                     ByteArrayToStructure<mavlink_rc_channels_t>(buffer, GetPayloadOffset(buffer[0])),
-                                    buffer));
+                                    buffer)
+            { Signature = rawSignature?.DeserializeSignature(buffer) });
         }
 
         /// <summary>
@@ -619,8 +625,9 @@ namespace MavLink.Net.Core
             VfrHudEventArgs args;
             //raise the event
             myVfrHUDRx?.Invoke(args = new VfrHudEventArgs(
-                                    ByteArrayToStructure<mavlink_vfr_hud_t>(buffer,GetPayloadOffset(buffer[0])),
-                                    buffer));
+                                    ByteArrayToStructure<mavlink_vfr_hud_t>(buffer, GetPayloadOffset(buffer[0])),
+                                    buffer)
+            { Signature = rawSignature?.DeserializeSignature(buffer) });
         }
 
         /// <summary>
@@ -637,7 +644,7 @@ namespace MavLink.Net.Core
                 mavlink_command_ack_t MavStruct =
                                 ByteArrayToStructure<mavlink_command_ack_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer ));
+                myCmdAckRx(new CmdAckEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -655,7 +662,7 @@ namespace MavLink.Net.Core
                 mavlink_sensor_offsets_t MavStruct =
                                 ByteArrayToStructure<mavlink_sensor_offsets_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer ));
+                mySensorOffsetsRx(new SensorOffsetsEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -673,7 +680,7 @@ namespace MavLink.Net.Core
                 mavlink_attitude_t MavStruct =
                                 ByteArrayToStructure<mavlink_attitude_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer ));
+                myAttitudeRx(new AttitudeEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -684,9 +691,8 @@ namespace MavLink.Net.Core
         /// <param name="MavStruct"></param>
         private void RaiseHeartbeat(byte[] buffer, byte[] rawSignature)//, out object MavStruct)
         {
-            HeartbeatEventArgs hb;
             //raise the event
-            myHeartBeatRx?.Invoke(hb = new HeartbeatEventArgs(
+            myHeartBeatRx?.Invoke(new HeartbeatEventArgs(
                                         ByteArrayToStructure<mavlink_heartbeat_t>(buffer, GetPayloadOffset(buffer[0])),
                                         buffer)
                                     {
@@ -707,7 +713,7 @@ namespace MavLink.Net.Core
                 mavlink_sys_status_t MavStruct = 
                                             ByteArrayToStructure<mavlink_sys_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer ));
+                mySystemStatusRx(new SystemStatusEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -724,7 +730,7 @@ namespace MavLink.Net.Core
                 mavlink_gps_status_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_status_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer ));
+                myGpsStatusRx(new GpsEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -741,7 +747,7 @@ namespace MavLink.Net.Core
                 mavlink_gps_raw_int_t MavStruct =
                                             ByteArrayToStructure<mavlink_gps_raw_int_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer ));
+                myGpsRawIntRx(new GpsRawIntEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
 
@@ -758,7 +764,7 @@ namespace MavLink.Net.Core
                 mavlink_statustext_t MavStruct =
                                             ByteArrayToStructure<mavlink_statustext_t>(buffer, GetPayloadOffset(buffer[0]));
 
-                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer ));
+                myStatusTextRx(new StatusTextEventArgs(MavStruct, buffer) { Signature = rawSignature?.DeserializeSignature(buffer) });
             }
         }
         #endregion 

@@ -30,7 +30,7 @@ namespace MavLink.Net.Core.Serializers
         /// <summary>
         /// 32-byte secret key
         /// </summary>
-        public static byte[] SecretKey { get; set; } = new byte[32];
+        public byte[] SecretKey { get; set; } = new byte[32];
 
         //public static readonly Dictionary<byte, int> Keys = new Dictionary<byte, int>();
 

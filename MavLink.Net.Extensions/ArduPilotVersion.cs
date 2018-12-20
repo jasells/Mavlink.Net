@@ -19,6 +19,16 @@ namespace MavLink.Net.Extensions
             : base(ver, MAVLINK_MSG_ID.AUTOPILOT_VERSION, buffer)
         { }
 
+        public ArduPilotVersion(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> ver)
+            : this(ver.MavLinkMessage, null)
+        {
+            ComponentID = ver.ComponentID;
+            SystemID = ver.SystemID;
+            Version = ver.Version;
+            SequenceNum = ver.SequenceNum;
+            Signature = ver.Signature;
+        }
+
         public byte Major { get => BitConverter.GetBytes(MavLinkMessage.flight_sw_version)[3]; }// >> 24; }// Packet [((Packet[0] == (byte)MavlinkWireVersion.Mavlink20 ? Constants.MAVLINK_CORE_HEADER_LEN : Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN) + 1) + 17]; }
         public byte Minor { get => BitConverter.GetBytes(MavLinkMessage.flight_sw_version)[2]; }//(MavLinkMessage.flight_sw_version >> 16) & 0xff; }//((Packet[0] == (byte)MavlinkWireVersion.Mavlink20 ? Constants.MAVLINK_CORE_HEADER_LEN : Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN) + 1) + 18]; }
         public byte Rev { get => BitConverter.GetBytes(MavLinkMessage.flight_sw_version)[1]; }//(MavLinkMessage.flight_sw_version >> 8) & 0xff; }//Packet[((Packet[0] == (byte)MavlinkWireVersion.Mavlink20 ? Constants.MAVLINK_CORE_HEADER_LEN : Constants.MAVLINK_CORE_HEADER_MAVLINK1_LEN) + 1) + 19]; }
