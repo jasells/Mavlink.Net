@@ -7,9 +7,9 @@ namespace MavLink.Net.Core.Serializers
 {
     public static class SignatureDeserializer
     {
-        public static SignatureBlock DeserializeSignature(this byte[] b)
+        public static SignatureBlock DeserializeSignature(this byte[] b, byte[] parentMessage)
         {
-            return new SignatureBlock().Update(b);
+            return new SignatureBlock().Update(b, parentMessage);
         }
 
     }
@@ -62,13 +62,13 @@ namespace MavLink.Net.Core.Serializers
 
         override public byte[] Serialize(byte[] destination = null) => throw new NotImplementedException();
 
-        public SignatureBlock(byte[] buffer = null)
-        {
-            if (buffer != null)
-                Update(buffer);
-        }
+        //public SignatureBlock(byte[] buffer = null)
+        //{
+        //    if (buffer != null)
+        //        Update(buffer);
+        //}
 
-        internal SignatureBlock Update(byte[] b)
+        internal SignatureBlock Update(byte[] b, byte[] msgBuffer)
         {
             myBuffer = b;
 
@@ -79,6 +79,8 @@ namespace MavLink.Net.Core.Serializers
             //**TODO: compute SHA256 : concat key + header + payload + CRC + linkID + timestamp 
             //return first 48 bits
             Signature = BitConverter.ToUInt64(b, 5) >> 16;
+
+
 
             return this;
         }
