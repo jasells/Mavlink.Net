@@ -73,19 +73,15 @@ namespace MavLink.Net.Extensions
                 bc.Connect(bcEp);//send to broadcast address
 
                 var b = BitConverter.GetBytes(tcpPort);
-                var bPwd = UTF8Encoding.UTF8.GetBytes(password);
-
-                var bigB = new byte[b.Length + bPwd.Length];
-
-                b.CopyTo(bigB, 0);
-                bPwd.CopyTo(bigB, b.Length);
-
-                b = bigB;
+                var mems = new System.IO.MemoryStream();
+                mems.Write(b, 0, b.Length);
+                mems.Write(UTF8Encoding.UTF8.GetBytes(password), 0, password.Length);
+                b = mems.GetBuffer();
 
                 while (runBC)
                 {
                     Debug.WriteLine($"sending broadcast on port {port}");
-                    bc.Send(b, b.Length);
+                    bc.Send(b, (int)mems.Length);
                     await Task.Delay(250).ConfigureAwait(false);
                 }
 
