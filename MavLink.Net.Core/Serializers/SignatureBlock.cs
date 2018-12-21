@@ -16,7 +16,7 @@ namespace MavLink.Net.Core.Serializers
 
     public class SignatureBlock: Serializer
     {
-        public const int HashInputLen = 32 //SecretKey.Length 
+        private const int HashInputLen = 32 //SecretKey.Length 
                                          + Constants.MAVLINK_CORE_HEADER_LEN
                                          + 2 //crc bytes
                                          + 1 //linkid byte
