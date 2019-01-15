@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reactive.Concurrency;
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using System.Threading;
 using System.Threading.Tasks;
 using MavLink.Net.Core;
@@ -134,13 +137,15 @@ namespace MavLink.Net.Extensions
 
             myLinkMan = linkManager;
 
-            //set up event handler to get the alt.
-            VfrHandler = myLinkMan_VfrHUDRx;
-            myLinkMan.VfrHUDRx += VfrHandler;
+            myLinkMan.HeartBeatRx
+                        .SubscribeOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                        .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                        .Subscribe(h => mySysState = ((HeartbeatEventArgs)h).system_status);
 
-            myLinkMan.HeartBeatRx += HeartBeatRx;
-
-            myLinkMan.ParameterRx += (e) =>
+            myLinkMan.ParameterRx
+                .SubscribeOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                .Subscribe( (e) =>
                 {
                     var p = (e as MavLink.Net.Core.Parameter);// new MavLink.Net.Core.Parameter(e.MavLinkMessage);
                     //var p = new MavLink.Net.Core.Parameter(e.MavLinkMessage);
@@ -152,7 +157,7 @@ namespace MavLink.Net.Extensions
 
                     //see any params sent
                     Debug.WriteLine($"got Param { p.Name } index:[{ p.Index }] valType[{p.ParameterType}] rawval:[{p.RawVal}] nativeVal:[{p.Value}] paramCount:[{p.ParameterCount}]");
-                };
+                });
 
             MavlinkVersionHandshake();
 
@@ -162,10 +167,6 @@ namespace MavLink.Net.Extensions
 
         public void Dispose()
         {
-            //unsubscribe event handlers
-            myLinkMan.VfrHUDRx -= VfrHandler;
-            myLinkMan.HeartBeatRx -= HeartBeatRx;
-
             //if (HasCtl)
             //{
             runUpdateThread = false;//allow the thread to exit
@@ -202,7 +203,10 @@ namespace MavLink.Net.Extensions
 
         virtual protected void MavlinkVersionHandshake(int timeout = 1000)
         {
-            myLinkMan.AutopilotVersionRx += AutopilotVersionRx;
+            myLinkMan.AutopilotVersionRx
+                        .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                        .Take(1)
+                        .Subscribe( aver => AutopilotVersionRx(aver));
 
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
@@ -228,29 +232,49 @@ namespace MavLink.Net.Extensions
 
         protected virtual void RequestMavlink20()
         {
-            MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t> ack = null;
+            //MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t> ack = null;
 
-            ack = new MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t>((e) =>
-            {
-                if (e.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
+            //ack = new MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t>((e) =>
+            //{
+            //    if (e.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
+            //    {
+            //        mav20Supported = e.MavLinkMessage.result == (int)MAV_CMD_ACK.OK;
+            //        //stop handling the ack CB
+            //        myLinkMan.CmdAckRx -= ack;
+
+            //        Debug.WriteLine($"got CMD_ACK : {(MAV_CMD)e.MavLinkMessage.command}, result: {(MAV_CMD_ACK)e.MavLinkMessage.result}");
+            //    }
+            //});
+
+            myLinkMan.CmdAckRx
+                .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                .Where(m => m.MavLinkMessage.command == (ushort)MAV_CMD.REQUEST_PROTOCOL_VERSION)
+                .Take(1)
+                .ToTask().ContinueWith(t =>
                 {
-                    mav20Supported = e.MavLinkMessage.result == (int)MAV_CMD_ACK.OK;
-                    //stop handling the ack CB
-                    myLinkMan.CmdAckRx -= ack;
+                    if (t.Status == TaskStatus.RanToCompletion)
+                    {
+                        var e = t.Result;
 
-                    Debug.WriteLine($"got CMD_ACK : {(MAV_CMD)e.MavLinkMessage.command}, result: {(MAV_CMD_ACK)e.MavLinkMessage.result}");
-                }
-            });
+                        mav20Supported = e.MavLinkMessage.result == (int)MAV_CMD_ACK.OK;
 
-            myLinkMan.CmdAckRx += ack;
+                        Debug.WriteLine($"got CMD_ACK : {(MAV_CMD)e.MavLinkMessage.command}, result: {(MAV_CMD_ACK)e.MavLinkMessage.result}");
+                    }
+                    else
+                    {
+                        //try again?
+                        //**TODO: revisit this! Appears to be a potential bug
+                        RequestProtocolVersion();
+                    }
+                });
 
             RequestProtocolVersion();
         }
 
-        virtual protected void AutopilotVersionRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
+        virtual protected void AutopilotVersionRx(MavlinkMsgEventArgs<mavlink_autopilot_version_t> msg)
         {
             //stop requesting 
-            myLinkMan.AutopilotVersionRx -= AutopilotVersionRx;
+            //myLinkMan.AutopilotVersionRx -= AutopilotVersionRx;
 
             handshakeTimer?.Change(Timeout.Infinite, Timeout.Infinite);
 
@@ -353,16 +377,19 @@ namespace MavLink.Net.Extensions
             sendRcTimer?.Change(0, sleepTime);
         }
 
-        private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChanHandler;
+        //private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChanHandler;
         private void SetupRcChanlSub()
         {
-            if (RawRcChanHandler == null)
-                RawRcChanHandler = RawRcChanUpdateRx;//assign function ptr
+            //if (RawRcChanHandler == null)
+            //    RawRcChanHandler = RawRcChanUpdateRx;//assign function ptr
 
-            myLinkMan.RcRawChanRx += RawRcChanHandler;//sub to event
+            myLinkMan.RcRawChanRx
+                        .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                        .Take(1) //only look for a single update to init the vals
+                        .Subscribe(msg => RawRcChanUpdateRx(msg));
         }
 
-        private void RawRcChanUpdateRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
+        private void RawRcChanUpdateRx(MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
         {
             Chan1 = msg.MavLinkMessage.chan1_raw;
             Chan2 = msg.MavLinkMessage.chan2_raw;
@@ -370,13 +397,11 @@ namespace MavLink.Net.Extensions
             Chan4 = msg.MavLinkMessage.chan4_raw;
             Chan5 = msg.MavLinkMessage.chan5_raw;
             //            Chan6 = msg.MavLinkMessage.chan6_raw;
-            //un-subscribe?
-            myLinkMan.RcRawChanRx -= RawRcChanHandler;
         }
 
         //private mavlink_rc_channels_raw_t myRcChanVals;//??
-        private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> VfrHandler;
-        private void myLinkMan_VfrHUDRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
+        //private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> VfrHandler;
+        private void myLinkMan_VfrHUDRx(MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
         {
             alt = msg.MavLinkMessage.alt;
         }
@@ -386,10 +411,10 @@ namespace MavLink.Net.Extensions
         /// watches the system state
         /// </summary>
         /// <param name="msg"></param>
-        private void HeartBeatRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
-        {
-            mySysState = ((HeartbeatEventArgs)msg).system_status;
-        }
+        //private void HeartBeatRx(MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
+        //{
+        //    mySysState = ((HeartbeatEventArgs)msg).system_status;
+        //}
 
 
 
@@ -528,7 +553,7 @@ namespace MavLink.Net.Extensions
             req.req_stream_id = (byte)id; // id
 
             //**TODO: can we use a task here? or should we look @ making a send queue?
-            myLinkMan.SendMsg<mavlink_request_data_stream_t>(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
+            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
         }
         #endregion 
 
@@ -551,11 +576,11 @@ namespace MavLink.Net.Extensions
             myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);//, format:myLinkMan.MavlinkWireVersion);
         }
 
-        public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck
-        {
-            add { myLinkMan.MissionAckRx += value; }
-            remove { myLinkMan.MissionAckRx -= value; }
-        }
+        //public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck
+        //{
+        //    add { myLinkMan.MissionAckRx += value; }
+        //    remove { myLinkMan.MissionAckRx -= value; }
+        //}
 
         //**TODO: should we auto-remove the CB when we get it?
         /// <summary>
@@ -569,7 +594,7 @@ namespace MavLink.Net.Extensions
         public virtual void GoToPoint(float lat, float lon, float alt,
                                     float minRadius = 1,
                                     uint loiterTime = 0,
-                                    MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
+                                    //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
                                     MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
         {
             //**TODO: chck input is non-0!
@@ -594,9 +619,9 @@ namespace MavLink.Net.Extensions
             cmd.z = alt;
             cmd.frame = (byte)frame;
 
-            //**TODO: need to sub to mission_ack?
-            if (MissionAckCB != null)
-                myLinkMan.MissionAckRx += MissionAckCB;
+            ////**TODO: need to sub to mission_ack?
+            //if (MissionAckCB != null)
+            //    myLinkMan.MissionAckRx += MissionAckCB;
 
             SetMode(ArduModes.Guided);
 
@@ -604,11 +629,11 @@ namespace MavLink.Net.Extensions
             myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
         }
 
-        virtual public bool UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
+        virtual public async Task<bool> UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
                             float minRadius = 1,
                             uint loiterTime = 0,
                             AutoContinueModes autoContinue = AutoContinueModes.Yes,
-                            MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
+                            //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
                             MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
         {
             //**TODO: chck input is non-0!
@@ -633,9 +658,9 @@ namespace MavLink.Net.Extensions
             cmd.z = alt;
             cmd.frame = (byte)frame;
 
-            //**TODO: need to sub to mission_ack?
-            if (MissionAckCB != null)
-                myLinkMan.MissionAckRx += MissionAckCB;
+            ////**TODO: need to sub to mission_ack?
+            //if (MissionAckCB != null)
+            //    myLinkMan.MissionAckRx += MissionAckCB;
 
             //not Rx-ing acks...
             //myLinkMan.MissionAckRx += MissionuploadAck;
@@ -647,7 +672,7 @@ namespace MavLink.Net.Extensions
             myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
             //wait for ack....
-            missionAckAre.WaitOne(4000);//timeout after 4 sec.
+            //missionAckAre.WaitOne(4000);//timeout after 4 sec.
 
             return accepted;
         }
@@ -668,29 +693,29 @@ namespace MavLink.Net.Extensions
         /// <summary>
         /// sends a msg to mark the end of mission waypoint editing
         /// </summary>
-        virtual public bool EndMissionWaypoints()
+        virtual public async Task<bool> EndMissionWaypoints()
         {
             //**TODO: need refactor.  not sure this was ever valid?  Appears not valid in MAV2.0, as no ENUM_END val
 
-            //MAVLink.mavlink_mission_ack_t req = new MAVLink.mavlink_mission_ack_t();
-            //req.target_system = SystemID;
-            //req.target_component = ComponetID;
-            //req.type = (byte)MAV_MISSION_RESULT.ENUM_END;//tell the AV that this is end of waypoints
+            var req = new mavlink_mission_ack_t();
+            req.target_system = SystemID;
+            req.target_component = ComponetID;
+            req.type = (byte)MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;//tell the AV that this is end of waypoints
 
-            //myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
+            myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
 
             //           return true;
 
             //return false to indicate no-op, but avoid larger re-factor right now
-            return false;
+            return await Task.FromResult(false);
         }
 
         protected volatile bool accepted = false;
-        private void MissionuploadAck(MavLinkManager.MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
+        private void MissionuploadAck(MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
         {
             if (((MissionAckventArgs)msg).Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
             {
-                myLinkMan.MissionAckRx -= MissionuploadAck;
+                //myLinkMan.MissionAckRx -= MissionuploadAck;
                 accepted = true;
             }
             //else give some feed back?

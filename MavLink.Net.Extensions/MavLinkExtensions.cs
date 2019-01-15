@@ -69,16 +69,16 @@ namespace MavLink.Net.Extensions
     {
         //public ArduMegaHB() : base() { }
 
-        public ArduMegaHB(mavlink_heartbeat_t hb, byte[] buffer )
-            : base(hb, buffer)
-        { }
+        //public ArduMegaHB(mavlink_heartbeat_t hb)
+        //    : base(hb)
+        //{ }
 
         //public ArduMegaHB(HeartbeatEventArgs hb) 
         //    : base(hb.Version)
         //{ }
 
-        public ArduMegaHB(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
-            : base(hb.MavLinkMessage, null)
+        public ArduMegaHB(MavlinkMsgEventArgs<mavlink_heartbeat_t> hb, Packet packet = null)
+            : base(hb.MavLinkMessage, packet)
         {
             ComponentID = hb.ComponentID;
             SystemID = hb.SystemID;
@@ -87,7 +87,7 @@ namespace MavLink.Net.Extensions
             Signature = hb.Signature;
         }
 
-        public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
+        public void Update(MavlinkMsgEventArgs<mavlink_heartbeat_t> hb)
         {
             Update((HeartbeatEventArgs)hb);
         }
@@ -114,8 +114,8 @@ namespace MavLink.Net.Extensions
     {
         public RcRawChanUpdatableArgs(MavlinkWireVersion version) : base(version) { }
 
-        public RcRawChanUpdatableArgs(mavlink_rc_channels_raw_t hb, byte[] buffer)
-            : base(hb, buffer) { }
+        public RcRawChanUpdatableArgs(mavlink_rc_channels_raw_t hb, Packet p)
+            : base(hb, p) { }
 
         public RcRawChanUpdatableArgs(RcRawChanEventArgs chans  ) 
             : base(chans.MavLinkMessage, null)
@@ -127,7 +127,7 @@ namespace MavLink.Net.Extensions
             Signature = chans.Signature;
         }
 
-        public RcRawChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
+        public RcRawChanUpdatableArgs(MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
             : base(chans.MavLinkMessage, null)
         {
             ComponentID = chans.ComponentID;
@@ -137,7 +137,7 @@ namespace MavLink.Net.Extensions
             Signature = chans.Signature;
         }
 
-        public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
+        public void Update(MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> chans)
         {
             Update((RcRawChanEventArgs)chans);
         }
@@ -158,11 +158,11 @@ namespace MavLink.Net.Extensions
 
     public class IrisRcChanUpdatableArgs : RcChanEventArgs
     {
-        public IrisRcChanUpdatableArgs() 
-            : this(new mavlink_rc_channels_t(), new byte[10]) { }
+        public IrisRcChanUpdatableArgs()
+            : this(new mavlink_rc_channels_t(), null) { }
 
-        public IrisRcChanUpdatableArgs(mavlink_rc_channels_t chans, byte[] buffer)
-            : base(chans, buffer) { }
+        public IrisRcChanUpdatableArgs(mavlink_rc_channels_t chans, Packet p)
+            : base(chans, p) { }
 
         public IrisRcChanUpdatableArgs(RcChanEventArgs chans)
             : base(chans.MavLinkMessage, null)
@@ -174,7 +174,7 @@ namespace MavLink.Net.Extensions
             Signature = chans.Signature;
         }
 
-        public IrisRcChanUpdatableArgs(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
+        public IrisRcChanUpdatableArgs(MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
             : base(chans.MavLinkMessage, null)
         {
             ComponentID = chans.ComponentID;
@@ -184,7 +184,7 @@ namespace MavLink.Net.Extensions
             Signature = chans.Signature;
         }
 
-        public void Update(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
+        public void Update(MavlinkMsgEventArgs<mavlink_rc_channels_t> chans)
         {
             Update((RcChanEventArgs)chans);
         }

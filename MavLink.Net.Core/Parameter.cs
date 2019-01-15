@@ -8,7 +8,7 @@ namespace MavLink.Net.Core
     /// <summary>
     /// ParamValue (downloink msg)?
     /// </summary>
-    public class Parameter : MavLinkManager.MavlinkMsgEventArgs<mavlink_param_value_t>
+    public class Parameter : MavlinkMsgEventArgs<mavlink_param_value_t>
     {
         /// <summary>
         /// the param_id
@@ -38,9 +38,11 @@ namespace MavLink.Net.Core
         public ushort Index { get => MavLinkMessage.param_index; }
 
 
-        public Parameter(mavlink_param_value_t p) :this(p, null) {  }
+        //public Parameter(mavlink_param_value_t p) :this(p) {  }
 
-        internal Parameter(mavlink_param_value_t p, byte[] packet) :base(p, MAVLINK_MSG_ID.PARAM_VALUE, packet) {}
+        public Parameter(mavlink_param_value_t m, Packet pack) :base(m, MAVLINK_MSG_ID.PARAM_VALUE, pack) {}
+
+        internal Parameter(Packet p) : base(p.Deserialize<mavlink_param_value_t>(), p) { }
 
         //public void Update(MAVLink.mavlink_param_value_t p) { MavLinkMessage = p; }
         public dynamic Value

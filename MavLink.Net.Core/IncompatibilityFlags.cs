@@ -10,6 +10,7 @@ namespace MavLink.Net.Core
     [Flags]
     public enum IncompatibilityFlags:byte
     {
+        None = 0x0,
         Signature = MavLink.Net.Generated.Constants.MAVLINK_IFLAG_SIGNED,
     }
 }

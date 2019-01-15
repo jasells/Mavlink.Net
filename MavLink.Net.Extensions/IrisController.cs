@@ -6,6 +6,9 @@ using System.Threading.Tasks;
 using MavLink.Net.Generated;
 using System.Threading;
 using MavLink.Net.Core;
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
+using System.Reactive.Concurrency;
 
 namespace MavLink.Net.Extensions
 {
@@ -175,7 +178,12 @@ namespace MavLink.Net.Extensions
             if (!Armed || Throttle == 0)
             {
                 //handle some events so we know when to reset the control values?            
-                myLinkMan.StatusTextRx += myLinkMan_StatusTextRx;
+                //myLinkMan.StatusTextRx += myLinkMan_StatusTextRx;
+                myLinkMan.StatusTextRx.Take(1)
+                            .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                            .ToTask()
+                            .ContinueWith(t => myLinkMan_StatusTextRx(t.Result));
+                            //.Subscribe(txt => myLinkMan_StatusTextRx(txt));
 
                 if (!HasCtl)
                     OverrideRC();
@@ -197,7 +205,7 @@ namespace MavLink.Net.Extensions
             Armed = false;
         }
 
-        void myLinkMan_StatusTextRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_statustext_t> msg)
+        void myLinkMan_StatusTextRx(MavlinkMsgEventArgs<mavlink_statustext_t> msg)
         {
             //when we see the barometer or xxx initialize msg we know the Iris motors are armed...
             //wish there was a better way.
@@ -221,7 +229,7 @@ namespace MavLink.Net.Extensions
             if (ArmedStatusChanged != null)
                 ArmedStatusChanged(Armed);
 
-            myLinkMan.StatusTextRx -= myLinkMan_StatusTextRx;//remove the handler
+            //myLinkMan.StatusTextRx -= myLinkMan_StatusTextRx;//remove the handler
         }
 
         /// <summary>
@@ -237,7 +245,7 @@ namespace MavLink.Net.Extensions
         /// OVerrideRC() is called!!!!!!!
         /// </summary>
         /// <param name="alt"></param>
-        public void Launch(uint alt = 3, ushort throttleVal = 65)
+        public async void Launch(uint alt = 3, ushort throttleVal = 65)
         {
             //**TODO: need to replace this with a GoTo from current location
             //to the given alt. (current lat/lon, change only alt)
@@ -249,14 +257,19 @@ namespace MavLink.Net.Extensions
 
             InLaunch = true;
 
-            //Thread.Sleep(150);//give some time for cmd
-            Task.Delay(150);
+            await Task.Delay(150);//give some time for cmd
 
-            if (VfrHandler == null)
-            {
-                VfrHandler = myLinkMan_VfrHUDRx;
-                myLinkMan.VfrHUDRx += VfrHandler;
-            }
+            //if (VfrHandler == null)
+            //{
+            //    VfrHandler = myLinkMan_VfrHUDRx;
+            //    myLinkMan.VfrHUDevent += VfrHandler;
+            //}
+
+            myLinkMan.VfrHudRx
+                .TakeWhile(msg => msg.MavLinkMessage.alt < launchAlt)
+                .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                .ToTask()
+                .ContinueWith(t => InLaunch = false);//launch is completed
 
             SetMode(ArduModes.Loiter);//for stability
             Yaw = 500;
@@ -279,11 +292,11 @@ namespace MavLink.Net.Extensions
         /// <param name="MissionAckCB"></param>
         /// <param name="frame"></param>
         /// <returns></returns>
-        override public bool UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
+        override public async Task<bool> UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
                             float minRadius = 1,
                             uint loiterTime = 0,
                             AutoContinueModes autoContinue = AutoContinueModes.Yes,
-                            MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
+                            //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
                             MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
         {
             //**TODO: chck input is non-0!
@@ -308,9 +321,9 @@ namespace MavLink.Net.Extensions
             cmd.z = alt;
             cmd.frame = (byte)frame;
 
-            //**TODO: need to sub to mission_ack?
-            if (MissionAckCB != null)
-                myLinkMan.MissionAckRx += MissionAckCB;
+            ////**TODO: need to sub to mission_ack?
+            //if (MissionAckCB != null)
+            //    myLinkMan.MissionAckRx += MissionAckCB;
 
             //not Rx-ing acks...
             //myLinkMan.MissionAckRx += MissionuploadAck;
@@ -328,7 +341,7 @@ namespace MavLink.Net.Extensions
         /// <summary>
         /// Iris will send statusTxt msg when this msg rx'd, indicating that the whole flight plan is uploaded.
         /// </summary>
-        public override bool EndMissionWaypoints()
+        public override async Task<bool> EndMissionWaypoints()
         {
             //**TODO: need an async version of this method
             // currently, we are only calling this from a task, so it is not blocking UX...
@@ -336,50 +349,49 @@ namespace MavLink.Net.Extensions
 
             accepted = false;
             //watch for flightplan rx msg (StatusTxt?)
-            myLinkMan.StatusTextRx += FlightPlanStatusTextRx;
+            //myLinkMan.StatusTextRx += FlightPlanStatusTextRx;
+            var ackT = myLinkMan.StatusTextRx
+                            .Where(m => m.StatusTxt.Equals("flight plan received"))
+                            .Take(1)
+                            .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                            .ToTask(new CancellationTokenSource(4100).Token)//set a timeout, see below
+                            .ContinueWith(t =>
+                            {
+                                if(t.Status == TaskStatus.RanToCompletion
+                                    && t.Result.StatusTxt.Equals("flight plan received"))
+                                {
+                                    accepted = true;
+                                    missionAckAre.Set();
+                                }
+                            });
 
             base.EndMissionWaypoints();
-            missionAckAre.WaitOne(4000);//wait for ack
-
-            myLinkMan.StatusTextRx -= FlightPlanStatusTextRx;
+            
+            //wait for ack
+            await ackT.ConfigureAwait(false);
 
             return accepted;
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="msg"></param>
-        private void FlightPlanStatusTextRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_statustext_t> msg)
-        {
-            if (((StatusTextEventArgs)msg).StatusTxt == "flight plan received")
-            {
-                accepted = true;
-                missionAckAre.Set();
-            }
-
-            myLinkMan.StatusTextRx -= FlightPlanStatusTextRx;
-        }
-
-        private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> VfrHandler;
-        private void myLinkMan_VfrHUDRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
-        {
-            if (InLaunch)
-            {
-                if (msg.MavLinkMessage.alt >= launchAlt)
-                {
-                    //RcMode = RcModes.Loiter ;//set to loiter mode
-                    InLaunch = false;
-                    //Altitude = msg.MavLinkMessage.alt;
-                    myLinkMan.VfrHUDRx -= VfrHandler;//remove event handler
-                    VfrHandler = null;
-                    InLaunch = false;//launch sequence complete
-                    //raise Launch Complete event?
-                }
-                //else
-                //    ;
-            }
-        }
+        //private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> VfrHandler;
+        //private void myLinkMan_VfrHUDRx(MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
+        //{
+        //    if (InLaunch)
+        //    {
+        //        if (msg.MavLinkMessage.alt >= launchAlt)
+        //        {
+        //            //RcMode = RcModes.Loiter ;//set to loiter mode
+        //            InLaunch = false;
+        //            //Altitude = msg.MavLinkMessage.alt;
+        //            myLinkMan.VfrHUDevent -= VfrHandler;//remove event handler
+        //            VfrHandler = null;
+        //            InLaunch = false;//launch sequence complete
+        //            //raise Launch Complete event?
+        //        }
+        //        //else
+        //        //    ;
+        //    }
+        //}
 
         /// <summary>
         /// **TOOD: need better impl.  requires both base and child imp to work properly...
@@ -405,7 +417,7 @@ namespace MavLink.Net.Extensions
                             float minRadius = 1,
                             uint loiterTime = 0,
                             AutoContinueModes autoContinue = AutoContinueModes.Yes,
-                            MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
+                            //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
                             MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
         {
             SendMissionWaypointCount(1);

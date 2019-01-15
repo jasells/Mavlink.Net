@@ -1,4 +1,5 @@
 ﻿using MavLink.Net.Core;
+using MavLink.Net.Core.Serializers;
 using MavLink.Net.Generated;
 using System;
 using System.Collections.Generic;
@@ -7,22 +8,111 @@ using System.Text;
 
 namespace MavLink.Net.Core
 {
+
+    /// <summary>
+    /// generic container for the MavLink msgs to be passed via events.
+    /// </summary>
+    /// <typeparam name="TMavlinkMessageStruct"></typeparam>
+    public class MavlinkMsgEventArgs<TMavlinkMessageStruct> where TMavlinkMessageStruct : struct
+    {
+        //**TODO: may need to add a "valid" flag so we can still send msgs that didn't pass crc
+        //check for some reason.  This seems to occur frequently, not sure if it is the algo, or
+        //some msgs don't have crc???
+
+        /// <summary>
+        /// the raw struct of the specific msg type.
+        /// </summary>
+        public TMavlinkMessageStruct MavLinkMessage { get; protected set; }
+
+        /// <summary>
+        /// System Id of msg sender
+        /// </summary>
+        public byte SystemID { get; set; }
+
+        /// <summary>
+        /// Component ID of the source of msg on sender
+        /// </summary>
+        public byte ComponentID { get; set; }
+
+        public MAVLINK_MSG_ID MessageID { get; internal protected set; }
+
+        public IncompatibilityFlags IncompatibilityFlags { get; set; }
+
+        public byte CompatibilityFlags { get; set; }
+
+        /// <summary>
+        /// For tracking packet drops...
+        /// </summary>
+        public byte SequenceNum { get; set; }
+
+        public MavlinkWireVersion Version
+        {
+            get => myVersion;
+
+            internal protected set
+            {
+                myVersion = value;
+
+                //if (myVersion == MavlinkWireVersion.Mavlink10)
+                //    Offset = 01;
+                //else
+                //    Offset = 3;
+            }
+        }
+        private MavlinkWireVersion myVersion;
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="myMsg"></param>
+        protected internal MavlinkMsgEventArgs(TMavlinkMessageStruct myMsg, MAVLINK_MSG_ID msgID, Packet pack)
+            : this(myMsg, pack)
+        {
+            MessageID = msgID;
+        }
+
+        internal MavlinkMsgEventArgs(Packet p) : this(p.Deserialize<TMavlinkMessageStruct>(), p) { }
+
+        public MavlinkMsgEventArgs(TMavlinkMessageStruct msg, Packet pack)
+        {
+            MavLinkMessage = msg;
+
+            if (pack == null) return;
+
+            MessageID = pack.MessageID;
+            Version = pack.MavlinkVersion;
+            SequenceNum = pack.Sequence;
+            ComponentID = pack.ComponentID;
+            SystemID = pack.SystemID;
+            IncompatibilityFlags = pack.IncompatibilityFlags;
+            CompatibilityFlags = pack.CompatibilityFlags;
+
+            Signature = pack.SigBuffer?.DeserializeSignature(pack.MsgBuffer);
+        }
+
+        public SignatureBlock Signature { get; internal protected set; }
+
+        public bool HasSignature { get => Signature != null; }
+    };
+
     /// <summary>
     /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class MissionAckventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_mission_ack_t>
+    public class MissionAckventArgs : MavlinkMsgEventArgs<mavlink_mission_ack_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public MissionAckventArgs(MavlinkWireVersion version)
-            : base(new mavlink_mission_ack_t(), MAVLINK_MSG_ID.SCALED_IMU, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_mission_ack_t(), MAVLINK_MSG_ID.MISSION_ACK, null)
         { }
 
-        public MissionAckventArgs(mavlink_mission_ack_t imu, byte[] buffer)
-            : base(imu, MAVLINK_MSG_ID.SCALED_IMU, buffer)
+        public MissionAckventArgs(mavlink_mission_ack_t imu, Packet packet)
+            : base(imu, packet)
         { }
+
+        internal MissionAckventArgs(Packet p) : base(p.Deserialize<mavlink_mission_ack_t>(), p) { }
 
         //private const float radToDeg = (float)(180 / Math.PI);
 
@@ -37,17 +127,18 @@ namespace MavLink.Net.Core
     /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class ScaledIMUEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_scaled_imu_t>
+    public class ScaledIMUEventArgs : MavlinkMsgEventArgs<mavlink_scaled_imu_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public ScaledIMUEventArgs( )
-            : base(new mavlink_scaled_imu_t(), MAVLINK_MSG_ID.SCALED_IMU, new byte[] { 0, 0, 0, 0 } )        { }
+            : base(new mavlink_scaled_imu_t(), MAVLINK_MSG_ID.SCALED_IMU, null )        { }
 
-        public ScaledIMUEventArgs(mavlink_scaled_imu_t imu, byte[] buffer)
-            : base(imu, MAVLINK_MSG_ID.SCALED_IMU, buffer)        { }
+        public ScaledIMUEventArgs(mavlink_scaled_imu_t imu, Packet pack)
+            : base(imu, pack)        { }
 
+        internal ScaledIMUEventArgs(Packet p) : base(p.Deserialize<mavlink_scaled_imu_t>(), p) { }
         //private const float radToDeg = (float)(180 / Math.PI);
 
         /// <summary>
@@ -85,17 +176,17 @@ namespace MavLink.Net.Core
     /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class AttitudeEventArgs: MavLinkManager.MavlinkMsgEventArgs<mavlink_attitude_t>
+    public class AttitudeEventArgs: MavlinkMsgEventArgs<mavlink_attitude_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public AttitudeEventArgs(MavlinkWireVersion version)
-            : base(new mavlink_attitude_t(), MAVLINK_MSG_ID.ATTITUDE, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_attitude_t(), MAVLINK_MSG_ID.ATTITUDE, null)
         { }
 
-        public AttitudeEventArgs(mavlink_attitude_t attitude, byte[] buffer )
-            : base(attitude, MAVLINK_MSG_ID.ATTITUDE, buffer)
+        public AttitudeEventArgs( Packet packet)
+            : base(packet.Deserialize<mavlink_attitude_t>(), MAVLINK_MSG_ID.ATTITUDE, packet)
         {        }
 
         private const float radToDeg = (float)(180 / Math.PI);
@@ -119,18 +210,20 @@ namespace MavLink.Net.Core
     /// <summary>
     /// packages the raw RC controller values.
     /// </summary>
-    public class RcRawChanEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t>
+    public class RcRawChanEventArgs : MavlinkMsgEventArgs<mavlink_rc_channels_raw_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public RcRawChanEventArgs(MavlinkWireVersion version)
-            : base(new mavlink_rc_channels_raw_t(), MAVLINK_MSG_ID.RC_CHANNELS_RAW, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_rc_channels_raw_t(), MAVLINK_MSG_ID.RC_CHANNELS_RAW, null)
         { }
 
-        public RcRawChanEventArgs(mavlink_rc_channels_raw_t rawChans, byte[] buffer )
-            : base(rawChans, MAVLINK_MSG_ID.RC_CHANNELS_RAW, buffer)
+        public RcRawChanEventArgs(mavlink_rc_channels_raw_t rawChans, Packet packet)
+            : base(rawChans, MAVLINK_MSG_ID.RC_CHANNELS_RAW, packet )
         { }
+
+        internal RcRawChanEventArgs(Packet p) : base(p.Deserialize<mavlink_rc_channels_raw_t>(), p) { }
 
         /// <summary>
         /// microsecs 1000 to 2000 ushort.MaxValue == unused
@@ -178,18 +271,20 @@ namespace MavLink.Net.Core
         public uint time_boot_ms { get { return MavLinkMessage.time_boot_ms; } }
     }
 
-    public class RcChanEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t>
+    public class RcChanEventArgs : MavlinkMsgEventArgs<mavlink_rc_channels_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public RcChanEventArgs( )
-            : base(new mavlink_rc_channels_t(), MAVLINK_MSG_ID.RC_CHANNELS, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_rc_channels_t(), MAVLINK_MSG_ID.RC_CHANNELS, null)
         { }
 
-        public RcChanEventArgs(mavlink_rc_channels_t chans, byte[] buffer )
-            : base(chans, MAVLINK_MSG_ID.RC_CHANNELS, buffer)
+        public RcChanEventArgs(mavlink_rc_channels_t chans, Packet packet)
+            : base(chans, MAVLINK_MSG_ID.RC_CHANNELS, packet)
         { }
+
+        internal RcChanEventArgs(Packet p) : base(p.Deserialize<mavlink_rc_channels_t>(), p) { }
 
         /// <summary>
         /// microsecs 1000 to 2000 ushort.MaxValue == unused
@@ -243,15 +338,17 @@ namespace MavLink.Net.Core
     /// specific class that exposes/transforms the values from the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class CmdAckEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_command_ack_t>
+    public class CmdAckEventArgs : MavlinkMsgEventArgs<mavlink_command_ack_t>
     {
         public CmdAckEventArgs()
-            : base(new mavlink_command_ack_t(), MAVLINK_MSG_ID.COMMAND_ACK, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_command_ack_t(), MAVLINK_MSG_ID.COMMAND_ACK, null)
         { }
 
-        public CmdAckEventArgs(mavlink_command_ack_t ack, byte[] buffer )
-            : base(ack, MAVLINK_MSG_ID.COMMAND_ACK, buffer)
+        public CmdAckEventArgs(mavlink_command_ack_t ack, Packet packet)
+            : base(ack, MAVLINK_MSG_ID.COMMAND_ACK, packet)
         { }
+
+        internal CmdAckEventArgs(Packet p) : this(p.Deserialize<mavlink_command_ack_t>(), p) { }
 
         /// <summary>
         /// Result from a cmd in the ACK msg
@@ -268,15 +365,14 @@ namespace MavLink.Net.Core
     /// specific class that exposes/transforms the values from the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class SystemStatusEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_sys_status_t>
+    public class SystemStatusEventArgs : MavlinkMsgEventArgs<mavlink_sys_status_t>
     {
         public SystemStatusEventArgs( )
-            : base(new mavlink_sys_status_t(), MAVLINK_MSG_ID.SYS_STATUS, new byte[] { 0, 0, 0, 0 } )
+            : base(new mavlink_sys_status_t(), MAVLINK_MSG_ID.SYS_STATUS , null)
         { }
 
-        public SystemStatusEventArgs(mavlink_sys_status_t status, byte[] buffer )
-            : base(status, MAVLINK_MSG_ID.SYS_STATUS, buffer)
-        {      }
+        public SystemStatusEventArgs(Packet packet)
+            : base(packet.Deserialize<mavlink_sys_status_t>(), MAVLINK_MSG_ID.SYS_STATUS, packet)        { }
 
         /// <summary>
         /// %
@@ -303,7 +399,7 @@ namespace MavLink.Net.Core
     /// general HeartBeat msg wrapper.  Child types can extend to provide custom impl
     /// for the custom_mode.
     /// </summary>
-    public class HeartbeatEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t>
+    public class HeartbeatEventArgs : MavlinkMsgEventArgs<mavlink_heartbeat_t>
     {
 
         //public HeartbeatEventArgs(MavlinkWireVersion version)
@@ -312,9 +408,11 @@ namespace MavLink.Net.Core
         //    ComponentID = 0;
         //}
 
-        public HeartbeatEventArgs(mavlink_heartbeat_t hb, byte[] buffer )
-            :base(hb, MAVLINK_MSG_ID.HEARTBEAT, buffer)
+        public HeartbeatEventArgs(mavlink_heartbeat_t hb, Packet pack)
+            :base(hb, pack)
         { }
+
+        internal HeartbeatEventArgs(Packet p) : base(p.Deserialize<mavlink_heartbeat_t>(), p) { }
 
         public uint custom_mode { get { return MavLinkMessage.custom_mode; } }
 
@@ -334,15 +432,15 @@ namespace MavLink.Net.Core
     /// <summary>
     /// holds the GPS data Rx from the UAS.
     /// </summary>
-    public class GpsEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_gps_status_t>
+    public class GpsEventArgs : MavlinkMsgEventArgs<mavlink_gps_status_t>
     {
                 
         public GpsEventArgs(MavlinkWireVersion version)
-            : base(new mavlink_gps_status_t(), MAVLINK_MSG_ID.GPS_STATUS, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_gps_status_t(), MAVLINK_MSG_ID.GPS_STATUS, null)
         { }
 
-        public GpsEventArgs(mavlink_gps_status_t gps, byte[] buffer )
-            :base(gps, MAVLINK_MSG_ID.GPS_STATUS, buffer)
+        public GpsEventArgs(Packet packet)
+            :base(packet.Deserialize<mavlink_gps_status_t>(), MAVLINK_MSG_ID.GPS_STATUS, packet)
         { }
 
         public byte satellites_visible { get { return MavLinkMessage.satellites_visible; } }
@@ -390,7 +488,7 @@ namespace MavLink.Net.Core
     /// <summary>
     /// holds the GPS data Rx from the UAS.
     /// </summary>
-    public class GpsRawIntEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_gps_raw_int_t>
+    public class GpsRawIntEventArgs : MavlinkMsgEventArgs<mavlink_gps_raw_int_t>
     {
         /// <summary>
         /// MavLink specified fix-type for gps.
@@ -404,12 +502,14 @@ namespace MavLink.Net.Core
         }
 
         public GpsRawIntEventArgs( )
-            : base(new mavlink_gps_raw_int_t(), MAVLINK_MSG_ID.GPS_RAW_INT, new byte[] { 0, 0, 0, 0 } )
+            : base(new mavlink_gps_raw_int_t(), MAVLINK_MSG_ID.GPS_RAW_INT, null)
+        { } 
+
+        public GpsRawIntEventArgs(mavlink_gps_raw_int_t gps, Packet packet)
+            : base(gps, MAVLINK_MSG_ID.GPS_RAW_INT , packet)
         { }
 
-        public GpsRawIntEventArgs(mavlink_gps_raw_int_t gps, byte[] buffer  )
-            : base(gps, MAVLINK_MSG_ID.GPS_RAW_INT, buffer )
-        { }
+        internal GpsRawIntEventArgs(Packet p) : this(p.Deserialize<mavlink_gps_raw_int_t>(), p) { }
 
         /// <summary>
         /// If unknown = 255
@@ -456,14 +556,14 @@ namespace MavLink.Net.Core
     /// <summary>
     /// holds the statustext data Rx from the UAS.
     /// </summary>
-    public class StatusTextEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_statustext_t>
+    public class StatusTextEventArgs : MavlinkMsgEventArgs<mavlink_statustext_t>
     {
         public StatusTextEventArgs( )
-            : base(new mavlink_statustext_t(), MAVLINK_MSG_ID.STATUSTEXT, new byte[] { 0, 0, 0, 0 } )
+            : base(new mavlink_statustext_t(), MAVLINK_MSG_ID.STATUSTEXT, null )
         { }
 
-        public StatusTextEventArgs(mavlink_statustext_t txt, byte[] buffer  )
-            : base(txt, MAVLINK_MSG_ID.STATUSTEXT, buffer)
+        public StatusTextEventArgs(Packet packet)
+            : base(packet.Deserialize< mavlink_statustext_t>(), MAVLINK_MSG_ID.STATUSTEXT, packet)
         { }
 
         /// <summary>
@@ -484,14 +584,14 @@ namespace MavLink.Net.Core
     /// <summary>
     /// holds the sensor offsets data Rx from the UAS.
     /// </summary>
-    public class SensorOffsetsEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_sensor_offsets_t>
+    public class SensorOffsetsEventArgs : MavlinkMsgEventArgs<mavlink_sensor_offsets_t>
     {
         public SensorOffsetsEventArgs( )
-            : base(new mavlink_sensor_offsets_t(), MAVLINK_MSG_ID.SENSOR_OFFSETS, new byte[] { 0, 0, 0, 0 } )
+            : base(new mavlink_sensor_offsets_t(), MAVLINK_MSG_ID.SENSOR_OFFSETS , null)
         { }
 
-        public SensorOffsetsEventArgs(mavlink_sensor_offsets_t offsets, byte[] buffer  )
-            : base(offsets, MAVLINK_MSG_ID.SENSOR_OFFSETS, buffer )
+        public SensorOffsetsEventArgs(mavlink_sensor_offsets_t offsets, Packet packet)
+            : base(offsets, MAVLINK_MSG_ID.SENSOR_OFFSETS, packet)
         { }
 
         /// <summary>
@@ -513,14 +613,14 @@ namespace MavLink.Net.Core
     /// <summary>
     /// holds the sensor offsets data Rx from the UAS.
     /// </summary>
-    public class VfrHudEventArgs : MavLinkManager.MavlinkMsgEventArgs<mavlink_vfr_hud_t>
+    public class VfrHudEventArgs : MavlinkMsgEventArgs<mavlink_vfr_hud_t>
     {
         public VfrHudEventArgs( )
-            : base(new mavlink_vfr_hud_t(), MAVLINK_MSG_ID.VFR_HUD, new byte[] { 0, 0, 0, 0 } )
+            : base(new mavlink_vfr_hud_t(), MAVLINK_MSG_ID.VFR_HUD, null )
         { }
 
-        public VfrHudEventArgs(mavlink_vfr_hud_t offsets, byte[] buffer  )
-            : base(offsets, MAVLINK_MSG_ID.VFR_HUD, buffer )
+        public VfrHudEventArgs( Packet packet)
+            : base(packet.Deserialize< mavlink_vfr_hud_t>(), MAVLINK_MSG_ID.VFR_HUD, packet)
         { }
 
         /// <summary>

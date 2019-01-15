@@ -8,23 +8,13 @@ using MavLink.Net.Core;
 using MavLink.Net.Extensions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Reactive.Linq;
+using System.Reactive.Concurrency;
 
 namespace MavTesting
 {
     public partial class DirectControlTest : Form
     {
-        private MavLinkManager.MavLinkMessageHandler<mavlink_heartbeat_t> hbHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_sys_status_t> systemStatusHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_attitude_t> attitudeHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_gps_status_t> gpsStatusHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_gps_raw_int_t> gpsRawHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_statustext_t> statusTxtHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t> ackHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_sensor_offsets_t> sensorHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t> hudHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t> RawRcChansHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_scaled_imu_t> ScaledImuHandler;
-        private MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckHandler;
         private IrisController.ArmedStatusChangedHandler ArmedHandler;
 
         private System.IO.Ports.SerialErrorReceivedEventHandler portErrorhandler;
@@ -79,14 +69,15 @@ namespace MavTesting
         {
             //**TODO: create socket,  close old one, etc  place in extensions?
 
-            if (myLinkMan != null)
-                myLinkMan.Dispose();
-
+            if (myLinkMan == null)
             myLinkMan = new MavLinkManager();
-
+            
             var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync();
 
-            myLinkMan.StartAsyncRead(uplinkStream = sock.GetStream());
+            //use default of SystemID = 1, Component = 1 (Component = 1 is Autopilot)
+            //to hot-restart, we need to dispose of the decoder, and then the socket?
+            //Should probably make a helper in the extensions lib to do this?
+            myLinkMan.ObservePackets(new PacketDecoder( uplinkStream = sock.GetStream()));
 
             SetupEventHandlers();
         }
@@ -136,56 +127,101 @@ namespace MavTesting
             //myLinkMan.PortError += portErrorhandler;
 
             //event handling assignments
-            hbHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_heartbeat_t>(this.HeartBeatRx);
-            myLinkMan.HeartBeatRx += hbHandler;
+            //hbHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_heartbeat_t>(this.HeartBeatRx);
+            //myLinkMan.HeartBeatRx += hbHandler;
 
-            systemStatusHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sys_status_t>(this.StatusHandler);
-            myLinkMan.SystemStatusRx += systemStatusHandler;
+            var hbRx = myLinkMan.HeartBeatRx
+                                    .SubscribeOn(TaskPoolScheduler.Default)//.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                                    .ObserveOn(this)
+                                    .Subscribe(hb => HeartBeatRx(hb));
 
-            attitudeHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_attitude_t>(this.AttitudeRx);
-            myLinkMan.AttitudeRx += attitudeHandler;
+            //systemStatusHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sys_status_t>(this.StatusHandler);
+            //myLinkMan.SystemStatusRx += systemStatusHandler;
+            myLinkMan.SystemStatusRx
+                        .SubscribeOn(TaskPoolScheduler.Default)
+                        .ObserveOn(this)
+                        .Subscribe(status => StatusHandler(status));
 
-            gpsStatusHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_gps_status_t>(this.GpsStatusRx);
-            myLinkMan.GpsStatusRx += gpsStatusHandler;
+            //attitudeHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_attitude_t>(this.AttitudeRx);
+            myLinkMan.AttitudeRx
+                        .SubscribeOn(this)
+                        .ObserveOn(this)
+                        .Subscribe(a => AttitudeRx(a));
 
-            gpsRawHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_gps_raw_int_t>(this.GpsRawRx);
-            myLinkMan.GpsRawIntRx += gpsRawHandler;
+            //gpsStatusHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_gps_status_t>(this.GpsStatusRx);
+            myLinkMan.GpsStatusRx
+                        .SubscribeOn(TaskPoolScheduler.Default)
+                        .ObserveOn(this)
+                        .Subscribe(g => GpsStatusRx(g));
 
-            statusTxtHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_statustext_t>(this.StatusTextRx);
-            myLinkMan.StatusTextRx += statusTxtHandler;
+            //gpsRawHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_gps_raw_int_t>(this.GpsRawRx);
+            myLinkMan.GpsRawIntRx
+                        .SubscribeOn(TaskPoolScheduler.Default)
+                        .ObserveOn(this)
+                        .Subscribe(gps => GpsRawRx(gps));
 
-            ackHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t>(this.ackRx);
-            myLinkMan.CmdAckRx += ackHandler;
+            //statusTxtHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_statustext_t>(this.StatusTextRx);
+            myLinkMan.StatusTextRx
+                        .SubscribeOn(TaskPoolScheduler.Default)
+                        .ObserveOn(this)
+                        .Subscribe(txt => StatusTextRx(txt));
 
-            sensorHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sensor_offsets_t>(this.SensorsRx);
-            myLinkMan.SensorOffsetsRx += sensorHandler;
+            //ackHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_command_ack_t>(this.ackRx);
+            //myLinkMan.CmdAckRx += ackHandler;
+            myLinkMan.CmdAckRx
+                .ObserveOn(this)
+                .SubscribeOn(TaskPoolScheduler.Default)
+                .Subscribe(ack => ackRx(ack));
+
+            //sensorHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_sensor_offsets_t>(this.SensorsRx);
+            myLinkMan.SensorOffsetsRx
+                .ObserveOn(this)
+                .SubscribeOn(TaskPoolScheduler.Default)
+                .Subscribe( offset => SensorsRx(offset));
 
             //RawRcChansHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_raw_t>(this.RcChansRawRx);
             //myLinkMan.RcRawChanRx += RawRcChansHandler;
 
 
-            myLinkMan.RcChanRx += RcChansHandler;
+            myLinkMan.RcChanRx
+                .ObserveOn(this)
+                .SubscribeOn(TaskPoolScheduler.Default)
+                .Subscribe(chans =>  RcChansHandler(chans));
 
 
-            ScaledImuHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_scaled_imu_t>(this.ScaledImuRx);
+            //ScaledImuHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_scaled_imu_t>(this.ScaledImuRx);
             //myLinkMan.ScaledImuRx += ScaledImuHandler;
 
 
-            hudHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t>(hudRx);
-            myLinkMan.VfrHUDRx += hudHandler;
+            //hudHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t>(hudRx);
+            //myLinkMan.VfrHUDevent += hudHandler;
+            myLinkMan.VfrHudRx
+                        .ObserveOn(this)
+                        .SubscribeOn(System.Reactive.Concurrency.TaskPoolScheduler.Default)
+                        .Subscribe(msg => hudRx(msg));
 
-            MissionAckHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t>(MissionAckRx);
-            myLinkMan.MissionAckRx += MissionAckHandler;
+            //MissionAckHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t>(MissionAckRx);
+            myLinkMan.MissionAckRx.ObserveOn(this)
+                        .SubscribeOn(System.Reactive.Concurrency.TaskPoolScheduler.Default)
+                        .Subscribe(msg => MissionAckRx(msg));
 
-            ArmedHandler = new IrisController.ArmedStatusChangedHandler(ArmedStatusChanged);
+            //ArmedHandler = new IrisController.ArmedStatusChangedHandler(ArmedStatusChanged);
+
+            myLinkMan.LinkQualityRx
+                        .ObserveOn(this)
+                        .SubscribeOn(System.Reactive.Concurrency.TaskPoolScheduler.Default)
+                        .Subscribe(quality =>
+                        {
+                            lblLinkStatus.Text = $"Link qual : {quality}";
+                        });
         }
 
 
-        void MissionAckRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
+        void MissionAckRx(MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(MissionAckHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    //BeginInvoke(MissionAckHandler, new object[] { msg });
+            //else
                 txtMsg.AppendText("waypoint ack: " + ((MissionAckventArgs)msg).Result + "\r\n");
         }
 
@@ -200,14 +236,17 @@ namespace MavTesting
 #region Mav event handlers
 
 
-        void ScaledImuRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_scaled_imu_t> msg)
+        void ScaledImuRx(MavlinkMsgEventArgs<mavlink_scaled_imu_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(ScaledImuHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    //BeginInvoke(ScaledImuHandler, new object[] { msg });
+            //else
             {
                 pgdHud.SelectedObject = (ScaledIMUEventArgs)msg;
                 pgdHud.Refresh();
+
+                System.Diagnostics.Debug.WriteLine($" imu event sequence: {msg.SequenceNum}");
+
             }
         }
 
@@ -231,7 +270,7 @@ namespace MavTesting
 
         //private RcRawChanUpdatableArgs rcVals;
         private IrisRcChanUpdatableArgs rcVals;
-        //void RcChansRawRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
+        //void RcChansRawRx(MavlinkMsgEventArgs<mavlink_rc_channels_raw_t> msg)
         //{
         //    if (this.InvokeRequired)
         //        BeginInvoke(RawRcChansHandler, new object[] { msg });
@@ -251,11 +290,11 @@ namespace MavTesting
         //    }
         //}
 
-        private void RcChansHandler(MavLinkManager.MavlinkMsgEventArgs<mavlink_rc_channels_t> msg)
+        private void RcChansHandler(MavlinkMsgEventArgs<mavlink_rc_channels_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_t>(RcChansHandler), new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    //BeginInvoke(new MavLinkManager.MavLinkMessageHandler<mavlink_rc_channels_t>(RcChansHandler), new object[] { msg });
+            //else
             {
                 if (rcVals != null)
                     rcVals.Update(msg);
@@ -265,26 +304,33 @@ namespace MavTesting
                     rcVals = new IrisRcChanUpdatableArgs(msg);
                     pgdRcChans.SelectedObject = rcVals;
                 }
+                System.Diagnostics.Debug.WriteLine($" rc chan event sequence: {msg.SequenceNum}");
 
                 pgdRcChans.Refresh();
                 //txtMsg.AppendText("CMD " + ack.Command + " ack rx with value: " + ack.Result + "\r\n");
             }
         }
 
-        void hudRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
+        void hudRx(MavlinkMsgEventArgs<mavlink_vfr_hud_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(hudHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(hudHandler, new object[] { msg });
+            //else
             {
+                var hud = msg as VfrHudEventArgs;
+                if(hud == null)
+                    System.Diagnostics.Debug.WriteLine($" hud event : bad cast!!!!!!!!!!!!!!!!");
 
-                pgdHud.SelectedObject = (VfrHudEventArgs)msg;
+                //lblLinkStatus.Text = "Link qual : " + myLinkMan.LinkQuality;
+
+                pgdHud.SelectedObject = hud;
                 pgdHud.Refresh();
                 //txtMsg.AppendText("CMD " + ack.Command + " ack rx with value: " + ack.Result + "\r\n");
+                System.Diagnostics.Debug.WriteLine($" hud event sequence: {msg.SequenceNum}");
             }
         }
 
-        void SensorsRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_sensor_offsets_t> msg)
+        void SensorsRx(MavlinkMsgEventArgs<mavlink_sensor_offsets_t> msg)
         {
             if (this.InvokeRequired) ;
             //BeginInvoke(sensorHandler, new object[] { msg });
@@ -296,23 +342,24 @@ namespace MavTesting
             }
         }
 
-        void ackRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_command_ack_t> msg)
+        void ackRx(MavlinkMsgEventArgs<mavlink_command_ack_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(ackHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(ackHandler, new object[] { msg });
+            //else
             {
                 CmdAckEventArgs ack = ((CmdAckEventArgs)msg);
-                
-                txtMsg.AppendText("CMD "+ack.Command+" ack rx with value: "+ack.Result + "\r\n");
+                string cmdStr = ((ushort)ack.Command == 11 ? MAVLINK_MSG_ID.SET_MODE.ToString() : ack.Command.ToString());
+                txtMsg.AppendText($"CMD {cmdStr} ack rx with value: {ack.Result }\r\n");
+                System.Diagnostics.Debug.WriteLine($" cmd event sequence: {msg.SequenceNum}");
             }
         }
 
-        void StatusTextRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_statustext_t> msg)
+        void StatusTextRx(MavlinkMsgEventArgs<mavlink_statustext_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(statusTxtHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(statusTxtHandler, new object[] { msg });
+            //else
             {
                 txtMsg.AppendText("Status msg Severity : "+((StatusTextEventArgs)msg).Severity + "\r\n");
                 txtMsg.AppendText(((StatusTextEventArgs)msg).StatusTxt + "\r\n");
@@ -321,45 +368,47 @@ namespace MavTesting
             }
         }
 
-        void GpsStatusRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_gps_status_t> msg)
+        void GpsStatusRx(MavlinkMsgEventArgs<mavlink_gps_status_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(gpsStatusHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(gpsStatusHandler, new object[] { msg });
+            //else
             {
                 System.Diagnostics.Debug.WriteLine("satellites used : " + ((GpsEventArgs)msg).satellite_used);
             }
         }
 
 
-        void GpsRawRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_gps_raw_int_t> msg)
+        void GpsRawRx(MavlinkMsgEventArgs<mavlink_gps_raw_int_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(gpsRawHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(gpsRawHandler, new object[] { msg });
+            //else
             {
                 //System.Diagnostics.Debug.WriteLine("satellites used : " + ((GpsRawIntEventArgs)msg).satellite_used);
                 pgdGps.SelectedObject = msg;
                 pgdGps.Refresh();
+                System.Diagnostics.Debug.WriteLine($" gps event sequence: {msg.SequenceNum}");
             }
         }
 
-        private void AttitudeRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_attitude_t> msg)
+        private void AttitudeRx(MavlinkMsgEventArgs<mavlink_attitude_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(attitudeHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(attitudeHandler, new object[] { msg });
+            //else
             {
                 pgdAttitude.SelectedObject = msg;
                 pgdAttitude.Refresh();
+                System.Diagnostics.Debug.WriteLine($" attitude event sequence: {msg.SequenceNum}");
             }
         }
 
-        private void StatusHandler(MavLinkManager.MavlinkMsgEventArgs<mavlink_sys_status_t> msg)
+        private void StatusHandler(MavlinkMsgEventArgs<mavlink_sys_status_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(systemStatusHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(systemStatusHandler, new object[] { msg });
+            //else
             {
                 //**note: Iris low batt ~ 10.5 V ????
                 pgdStatus.SelectedObject = msg;
@@ -367,11 +416,11 @@ namespace MavTesting
             }
         }
 
-        private void HeartBeatRx(MavLinkManager.MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
+        private void HeartBeatRx(MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
         {
-            if (this.InvokeRequired)
-                BeginInvoke(hbHandler, new object[] { msg });
-            else
+            //if (this.InvokeRequired)
+            //    BeginInvoke(hbHandler, new object[] { msg });
+            //else
             {
                 if (pgdHeartBeat.SelectedObject == null)
                     pgdHeartBeat.SelectedObject = msg = new ArduMegaHB(msg);
@@ -386,20 +435,24 @@ namespace MavTesting
                 {
                     myMavCtl = new IrisController(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID);
 
-                    myLinkMan.AutopilotVersionRx += (e) =>
+                    myLinkMan.AutopilotVersionRx.ObserveOn(TaskPoolScheduler.Default)
+                        .Subscribe((e) =>
                     {
                         //var v = e.MavLinkMessage.flight_sw_version;
                         //System.Diagnostics.Debug.WriteLine($" ardupilot version: {v >> 24}.{(v >> 16) & 0xff}.{(v>>8) & 0xff}");
                         var apv = new ArduPilotVersion(e);
                         System.Diagnostics.Debug.WriteLine($" ardupilot version: {apv}");
-                    };
+                    });
 
                     Task.Run(() => myMavCtl.RequestAutoPilotVersion());
                 }
 
                 //txtMsg.AppendText("Link qual : "+myLinkMan.LinkQuality+"\r\n");
-                lblLinkStatus.Text = "Link qual : " + myLinkMan.LinkQuality;
+                //lblLinkStatus.Text = "Link qual : " + myLinkMan.LinkQuality;
                 SetCtlBtnText();//since the update may not happen instantly.
+
+                System.Diagnostics.Debug.WriteLine($" hb event sequence: {msg.SequenceNum}");//, thread: {System.Threading.Thread.CurrentThread.ManagedThreadId}");
+
             }
         }
 #endregion
@@ -430,16 +483,16 @@ namespace MavTesting
 
         private void btnPortToggle_Click(object sender, EventArgs e)
         {
-            if (myLinkMan.IsOpen)
-            {
-                myLinkMan.Close();
-                btnPortToggle.Text = "Open Port";
-            }
-            else
-            {
-                //myLinkMan.StartAsyncRead();//**TODO: check double buffering on port?
-                btnPortToggle.Text = "Close Port";
-            }
+            //if (myLinkMan.IsOpen)
+            //{
+            //    //myLinkMan.Close();
+            //    btnPortToggle.Text = "Open Port";
+            //}
+            //else
+            //{
+            //    //myLinkMan.StartAsyncRead();//**TODO: check double buffering on port?
+            //    btnPortToggle.Text = "Close Port";
+            //}
         }
 
         private void rebootMav()

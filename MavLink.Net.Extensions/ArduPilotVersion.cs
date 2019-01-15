@@ -6,20 +6,20 @@ using System.Text;
 
 namespace MavLink.Net.Extensions
 {
-    public class ArduPilotVersion: MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t>
+    public class ArduPilotVersion: MavlinkMsgEventArgs<mavlink_autopilot_version_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
         public ArduPilotVersion()
-            : base(new mavlink_autopilot_version_t(), MAVLINK_MSG_ID.AUTOPILOT_VERSION, new byte[] { 0, 0, 0, 0 })
+            : base(new mavlink_autopilot_version_t(), MAVLINK_MSG_ID.AUTOPILOT_VERSION, null)
         { }
 
-        public ArduPilotVersion(mavlink_autopilot_version_t ver, byte[] buffer)
-            : base(ver, MAVLINK_MSG_ID.AUTOPILOT_VERSION, buffer)
+        public ArduPilotVersion(mavlink_autopilot_version_t ver, Packet packet)
+            : base(ver, MAVLINK_MSG_ID.AUTOPILOT_VERSION, packet)
         { }
 
-        public ArduPilotVersion(MavLinkManager.MavlinkMsgEventArgs<mavlink_autopilot_version_t> ver)
+        public ArduPilotVersion(MavlinkMsgEventArgs<mavlink_autopilot_version_t> ver)
             : this(ver.MavLinkMessage, null)
         {
             ComponentID = ver.ComponentID;

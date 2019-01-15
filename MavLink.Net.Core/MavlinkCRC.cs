@@ -6,7 +6,7 @@ using System.Text;
 
 namespace MavLink.Net.Core
 {
-    public static class MavlinkCRC
+    internal static class MavlinkCRC
     {
         public const ushort X25_INIT_CRC = 0xffff;
         public const ushort X25_VALIDATE_CRC = 0xf0b8;
@@ -96,7 +96,7 @@ namespace MavLink.Net.Core
                 return true;
             else
             {
-                System.Diagnostics.Debug.WriteLine("crc fail.  calc: " + crcTmp + "  Rx: " + expectedCrcVal);
+                System.Diagnostics.Debug.WriteLine("crc fail.  calc: " + crcTmp + "  Rx: " + expectedCrcVal + $" msgID: {msgID}");
 
                 return false;
             }
