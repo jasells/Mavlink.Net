@@ -72,24 +72,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="app.config" />
-    <None Include="DDScontrolTest.cs">
-      <SubType>Form</SubType>
-    </None>
-    <None Include="DDScontrolTest.Designer.cs">
-      <DependentUpon>DDScontrolTest.cs</DependentUpon>
-    </None>
-    <None Include="DdsMavSrvTest.cs">
-      <SubType>Form</SubType>
-    </None>
-    <None Include="DdsMavSrvTest.Designer.cs">
-      <DependentUpon>DdsMavSrvTest.cs</DependentUpon>
-    </None>
-    <None Include="DdsSubTestForm.cs">
-      <SubType>Form</SubType>
-    </None>
-    <None Include="DdsSubTestForm.Designer.cs">
-      <DependentUpon>DdsSubTestForm.cs</DependentUpon>
-    </None>
     <Compile Include="DirectControlTest.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -107,15 +89,6 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="DDScontrolTest.resx">
-      <DependentUpon>DDScontrolTest.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="DdsMavSrvTest.resx">
-      <DependentUpon>DdsMavSrvTest.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="DdsSubTestForm.resx">
-      <DependentUpon>DdsSubTestForm.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="DirectControlTest.resx">
       <DependentUpon>DirectControlTest.cs</DependentUpon>
     </EmbeddedResource>

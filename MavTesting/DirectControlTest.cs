@@ -10,18 +10,30 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reactive.Linq;
 using System.Reactive.Concurrency;
+using Stopwatch = System.Diagnostics.Stopwatch;
+using MavLink.Net.Extensions.PX4;
 
 namespace MavTesting
 {
     public partial class DirectControlTest : Form
     {
-        private IrisController.ArmedStatusChangedHandler ArmedHandler;
+        private ArduPilotController.ArmedStatusChangedHandler ArmedHandler;
 
         private System.IO.Ports.SerialErrorReceivedEventHandler portErrorhandler;
 
-        private IrisController myMavCtl;
+        private MavController myMavCtl;
         private MavLinkManager myLinkMan;//mamanges the MavLink port
         private Timer tTimer;
+        private MAV_AUTOPILOT currentAP;
+
+        public bool IsPX4 => currentAP == MAV_AUTOPILOT.PX4;
+
+        public bool IsAPM => currentAP == MAV_AUTOPILOT.ARDUPILOTMEGA;
+
+        private PX4Controller PX4 => myMavCtl as PX4Controller;
+
+        private ArduPilotController APM => myMavCtl as ArduPilotController;
+
 
         public DirectControlTest()
         {
@@ -72,7 +84,8 @@ namespace MavTesting
             if (myLinkMan == null)
             myLinkMan = new MavLinkManager();
             
-            var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync();
+            var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("mavlink");
+            //var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("aerocore");
 
             //use default of SystemID = 1, Component = 1 (Component = 1 is Autopilot)
             //to hot-restart, we need to dispose of the decoder, and then the socket?
@@ -121,6 +134,9 @@ namespace MavTesting
             CleanUp();
         }
 
+        private Stopwatch hudFilter = new Stopwatch();
+        private Stopwatch attFilter = new Stopwatch();
+
         private void SetupEventHandlers()
         {
             //portErrorhandler = new System.IO.Ports.SerialErrorReceivedEventHandler(this.PortErrorRx);
@@ -142,8 +158,26 @@ namespace MavTesting
                         .ObserveOn(this)
                         .Subscribe(status => StatusHandler(status));
 
+            attFilter.Restart();
+            
             //attitudeHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_attitude_t>(this.AttitudeRx);
             myLinkMan.AttitudeRx
+                        .Where(m => 
+                        {
+                            //++aCount;
+                            bool val = false;
+                            //filer @ ~5Hz
+                            if (attFilter.ElapsedMilliseconds >= 200)
+                            {
+                                //attFilter.Stop();
+                                //System.Diagnostics.Debug.WriteLine($"attitude rate: {aCount/attFilter.Elapsed.TotalSeconds}");
+                                attFilter.Restart();
+                                //aCount = 0;
+                                val = true;
+                            }
+
+                            return val;
+                        })
                         .SubscribeOn(this)
                         .ObserveOn(this)
                         .Subscribe(a => AttitudeRx(a));
@@ -195,7 +229,25 @@ namespace MavTesting
 
             //hudHandler = new MavLinkManager.MavLinkMessageHandler<mavlink_vfr_hud_t>(hudRx);
             //myLinkMan.VfrHUDevent += hudHandler;
+            hudFilter.Restart();
+            //int aCount = 0;
             myLinkMan.VfrHudRx
+                        .Where(m =>
+                        {
+                            //++aCount;
+                            bool val = false;
+                            //filer @ ~5Hz
+                            if (hudFilter.ElapsedMilliseconds >= 200)
+                            {
+                                //hudFilter.Stop();
+                                //System.Diagnostics.Debug.WriteLine($"hud rate: {aCount/attFilter.Elapsed.TotalSeconds}");
+                                hudFilter.Restart();
+                                //aCount = 0;
+                                val = true;
+                            }
+
+                            return val;
+                        })
                         .ObserveOn(this)
                         .SubscribeOn(System.Reactive.Concurrency.TaskPoolScheduler.Default)
                         .Subscribe(msg => hudRx(msg));
@@ -222,7 +274,7 @@ namespace MavTesting
             //if (this.InvokeRequired)
             //    //BeginInvoke(MissionAckHandler, new object[] { msg });
             //else
-                txtMsg.AppendText("waypoint ack: " + ((MissionAckventArgs)msg).Result + "\r\n");
+                txtMsg.AppendText("waypoint ack: " + ((MissionAckEventArgs)msg).Result + $":{((MissionAckEventArgs)msg).MissionType}\r\n");
         }
 
         void PortErrorRx(object sender, System.IO.Ports.SerialErrorReceivedEventArgs e)
@@ -264,7 +316,10 @@ namespace MavTesting
                 btnArm.Enabled = true;
                 btnThrottleCtl.Enabled = true;
 
-                myMavCtl.ArmedStatusChanged -= ArmedHandler;
+                var ctl = (myMavCtl as ArduPilotController);
+                    
+                if(ctl != null)
+                    ctl.ArmedStatusChanged -= ArmedHandler;
             }
         }
 
@@ -416,24 +471,37 @@ namespace MavTesting
             }
         }
 
-        private void HeartBeatRx(MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
+        private void HeartBeatRx(HeartbeatEventArgs msg)
         {
             //if (this.InvokeRequired)
             //    BeginInvoke(hbHandler, new object[] { msg });
             //else
             {
                 if (pgdHeartBeat.SelectedObject == null)
-                    pgdHeartBeat.SelectedObject = msg = new ArduMegaHB(msg);
-
-                else
+                {
+                    if (msg.Autopilot == MAV_AUTOPILOT.ARDUPILOTMEGA)
+                        pgdHeartBeat.SelectedObject = msg = new ArduMegaHB(msg);
+                    else
+                        pgdHeartBeat.SelectedObject = new MavLink.Net.Extensions.PX4.PX4Heartbeat(msg);
+                }
+                else if (msg.Autopilot == MAV_AUTOPILOT.ARDUPILOTMEGA)
                     ((ArduMegaHB)pgdHeartBeat.SelectedObject).Update(msg);
-                
-                //propertyGrid1.SelectedObject = msg;
+                else
+                    (pgdHeartBeat.SelectedObject as MavLink.Net.Extensions.PX4.PX4Heartbeat)?.Update(msg);
+
+                //msg.
+                    //propertyGrid1.SelectedObject = msg;
                 pgdHeartBeat.Refresh();
 
+                //**TODO: create correct controller type.... PX4/ArduPilot
                 if (myMavCtl == null && !DDSmode)
                 {
-                    myMavCtl = new IrisController(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID);
+                    currentAP = msg.Autopilot;
+
+                    if (IsAPM)
+                        myMavCtl = new ArduPilotController(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID);
+                    else if (IsPX4)
+                        myMavCtl = new PX4Controller(uplinkStream, myLinkMan, msg.SystemID, msg.ComponentID)?.RequestDatastream(hz: 1);
 
                     myLinkMan.AutopilotVersionRx.ObserveOn(TaskPoolScheduler.Default)
                         .Subscribe((e) =>
@@ -594,7 +662,7 @@ namespace MavTesting
                 myMavCtl.Throttle = (ushort)throttleControl1.ThrottleValue;
         }
 
-        void throttleControl1_ModeChanged(ThrottleControl sender, IrisController.RcModes mode)
+        void throttleControl1_ModeChanged(ThrottleControl sender, RcModes mode)
         {
             if (myMavCtl == null)
                 return;
@@ -602,24 +670,18 @@ namespace MavTesting
             if (myMavCtl.HasCtl)
                 myMavCtl.RcMode = mode;
 
-            switch (mode)
+            var arduCtl = myMavCtl as ArduPilotController;
+
+            if (arduCtl != null)
             {
-                case IrisController.RcModes.Auto:
-                    myMavCtl.SetMode(ArduModes.Auto);
-                    break;
-                case IrisController.RcModes.AltHold:
-                    myMavCtl.SetMode(ArduModes.AltHold);
-                    break;
-                case IrisController.RcModes.Stabilize:
-                case IrisController.RcModes.Stabilize2:
-                    myMavCtl.SetMode(ArduModes.Stabilize);
-                    break;
-                case IrisController.RcModes.RTL:
-                    myMavCtl.SetMode(ArduModes.RTL);
-                    break;
-                case IrisController.RcModes.Loiter:
-                    myMavCtl.SetMode(ArduModes.Loiter);
-                    break;
+                arduCtl.SetMode(mode.ToArduMode());
+            }
+            else //assume PX4
+            {
+                //**TODO: fix this!!! create a ToPx4Mode()
+                //myMavCtl.SetMode(mode.ToMavMode());
+                //return;
+                (myMavCtl as PX4Controller).SetMode(mode.ToPX4Mode());
             }
         }
 
@@ -649,7 +711,9 @@ namespace MavTesting
             //    btnThrottleCtl.Enabled = true;
             //    btnArm.Enabled = true;
             //}
+
             myMavCtl.ArmMotors();
+            (myMavCtl as PX4Controller)?.ArmAutoPilot();
         }
 
         //private void btnSetMode_Click(object sender, EventArgs e)

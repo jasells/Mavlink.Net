@@ -22,7 +22,8 @@ namespace MavLink.Net.Core
         /// <summary>
         /// the raw struct of the specific msg type.
         /// </summary>
-        public TMavlinkMessageStruct MavLinkMessage { get; protected set; }
+        public TMavlinkMessageStruct MavLinkMessage { get => rawMsg; protected set => rawMsg = value; }
+        protected TMavlinkMessageStruct rawMsg;
 
         /// <summary>
         /// System Id of msg sender
@@ -99,20 +100,20 @@ namespace MavLink.Net.Core
     /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
     /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
     /// </summary>
-    public class MissionAckventArgs : MavlinkMsgEventArgs<mavlink_mission_ack_t>
+    public class MissionAckEventArgs : MavlinkMsgEventArgs<mavlink_mission_ack_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
         /// </summary>
-        public MissionAckventArgs(MavlinkWireVersion version)
+        public MissionAckEventArgs(MavlinkWireVersion version)
             : base(new mavlink_mission_ack_t(), MAVLINK_MSG_ID.MISSION_ACK, null)
         { }
 
-        public MissionAckventArgs(mavlink_mission_ack_t imu, Packet packet)
-            : base(imu, packet)
+        public MissionAckEventArgs(mavlink_mission_ack_t msg, Packet packet)
+            : base(msg, packet)
         { }
 
-        internal MissionAckventArgs(Packet p) : base(p.Deserialize<mavlink_mission_ack_t>(), p) { }
+        internal MissionAckEventArgs(Packet p) : base(p.Deserialize<mavlink_mission_ack_t>(), p) { }
 
         //private const float radToDeg = (float)(180 / Math.PI);
 
@@ -121,13 +122,50 @@ namespace MavLink.Net.Core
         /// </summary>
         public MAV_MISSION_RESULT Result { get { return (MAV_MISSION_RESULT)MavLinkMessage.type; } }
 
+        public MAV_MISSION_TYPE MissionType { get => (MAV_MISSION_TYPE)MavLinkMessage.mission_type; set => rawMsg.mission_type = (byte)value; }
+
+        /// <summary>
+        /// For keeping track of if the error result is due to ACK timeout on GCS side,
+        /// or if Result was actully Rx over the datalink
+        /// </summary>
+        public bool TimedOut { get; set; } = false;
+
+        public override string ToString() => $"Mission Ack: {MissionType}, {Result}, {nameof(TimedOut)}: {TimedOut}";
     }
 
     /// <summary>
-    /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
-    /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
+    /// sent MAV -> GCS for a particular MissionItem to be sent to MAV 
     /// </summary>
-    public class ScaledIMUEventArgs : MavlinkMsgEventArgs<mavlink_scaled_imu_t>
+    public class MissionRequestEventArgs : MavlinkMsgEventArgs<mavlink_mission_request_int_t>
+    {
+        /// <summary>
+        /// default ctor that creates an empty msg
+        /// </summary>
+        public MissionRequestEventArgs(MavlinkWireVersion version)
+            : base(new mavlink_mission_request_int_t(), MAVLINK_MSG_ID.MISSION_REQUEST_INT, null)
+        {
+        }
+
+        public MissionRequestEventArgs(mavlink_mission_request_int_t msg, Packet packet)
+            : base(msg, packet)
+        {
+        }
+
+        internal MissionRequestEventArgs(Packet p) : base(p.Deserialize<mavlink_mission_request_int_t>(), p) { }
+
+        public MAV_MISSION_TYPE MissionType { get => (MAV_MISSION_TYPE)MavLinkMessage.mission_type; }
+
+        /// <summary>
+        /// the mission item # being requested by MAV
+        /// </summary>
+        public ushort MissionIndex => MavLinkMessage.seq;
+    }
+
+        /// <summary>
+        /// specific class that exposes/transforms the values in the raw struct, and can be passed by ref.
+        /// Also allows use with System.Windows.Forms.PropertyGrid or other data binding display controls
+        /// </summary>
+        public class ScaledIMUEventArgs : MavlinkMsgEventArgs<mavlink_scaled_imu_t>
     {
         /// <summary>
         /// default ctor that creates an empty msg
@@ -140,6 +178,7 @@ namespace MavLink.Net.Core
 
         internal ScaledIMUEventArgs(Packet p) : base(p.Deserialize<mavlink_scaled_imu_t>(), p) { }
         //private const float radToDeg = (float)(180 / Math.PI);
+
 
         /// <summary>
         /// mg's
@@ -416,15 +455,17 @@ namespace MavLink.Net.Core
 
         public uint custom_mode { get { return MavLinkMessage.custom_mode; } }
 
-        public MAV_TYPE type { get { return (MAV_TYPE)MavLinkMessage.type; } }
+        public MAV_MODE_FLAG_DECODE_POSITION Mode { get { return (MAV_MODE_FLAG_DECODE_POSITION)MavLinkMessage.custom_mode; } }
 
-        public MAV_AUTOPILOT autopilot { get { return (MAV_AUTOPILOT)MavLinkMessage.autopilot; } }
+        public MAV_TYPE type { get { return (MAV_TYPE)MavLinkMessage.type; } }
 
         public MAV_STATE system_status { get { return (MAV_STATE)MavLinkMessage.system_status; } }
 
         public MAV_MODE_FLAG system_Mode { get { return (MAV_MODE_FLAG)MavLinkMessage.base_mode; } }
 
         public byte mavlink_version { get { return MavLinkMessage.mavlink_version; } }
+
+        public MAV_AUTOPILOT Autopilot => (MAV_AUTOPILOT)MavLinkMessage.autopilot;
     }
 
     
@@ -577,6 +618,7 @@ namespace MavLink.Net.Core
         public string StatusTxt
         {
             get { return ((UTF8Encoding.UTF8.GetString(MavLinkMessage.text, 0, MavLinkMessage.text.Length).Split('\0'))[0]); }
+            set => rawMsg.text = UTF8Encoding.UTF8.GetBytes(value);
         }
     }
 

@@ -267,10 +267,18 @@ namespace MavLink.Net.Core
                 else if (jump < 0)
                     badPackets += (uint)(byte.MaxValue + jump);
 
+                ////Debug.WriteLine($"decode threadID: {System.Threading.Thread.CurrentThread.ManagedThreadId}");
+                //if (packet.MessageID == MAVLINK_MSG_ID.SET_MODE)
+                //    Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
+                //else if (packet.MessageID == MAVLINK_MSG_ID.COMMAND_LONG || packet.MessageID == MAVLINK_MSG_ID.COMMAND_INT)
+                //    Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
+                //else if (packet.SystemID == 255 && packet.MessageID != MAVLINK_MSG_ID.HEARTBEAT)
+                //    Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
+
+
                 lastSeq = packet.Sequence;
                 packetStream.OnNext(packet);
-                //Debug.WriteLine($"decode threadID: {System.Threading.Thread.CurrentThread.ManagedThreadId}");
-                //Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
+
             }
             else //bad packet
             {

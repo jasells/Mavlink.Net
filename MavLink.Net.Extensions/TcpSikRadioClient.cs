@@ -14,13 +14,13 @@ namespace MavLink.Net.Extensions
         private volatile bool runBC;
         private int tcpPort;
 
-        public async Task<System.Net.Sockets.TcpClient> OpenSocketAsync(int port = 45054)
+        public async Task<System.Net.Sockets.TcpClient> OpenSocketAsync(string password = "mavlink", int port = 45054)
         {
             //start a listener
             var listen = RunListener(tcpPort = port + 10);
 
             // send out discovery BC
-            BroadcastUdp(port);
+            BroadcastUdp(port, password);
 
 
             // 

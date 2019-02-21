@@ -24,24 +24,6 @@ namespace MavLink.Net.Extensions
         opticalFlow = 4
     };
 
-    /// <summary> used with mavlink_mission_item_t </summary>
-    public enum AutoContinueModes : byte
-    {
-        /// <summary>
-        /// do nothing after the waypoint 
-        /// </summary>
-        No = 0,
-        /// <summary>
-        /// Go to next WP after this one (if loiter time set, then after ploiter time exp)
-        /// </summary>
-        Yes = 1,
-        /// <summary>
-        /// Guided mode: used to tell the MAV to go to this WP now??;
-        /// the specified WP is not part of a "mission script"
-        /// </summary>
-        Guided = 2
-    };
-
     /// <summary> Specific modes for Ardu pilot AP's  </summary>
     public enum ArduModes : uint
     {
@@ -210,30 +192,30 @@ namespace MavLink.Net.Extensions
 
         public ushort Roll { get { return this.MavLinkMessage.chan1_raw; } }
 
-        public IrisController.RcModes Mode
+        public RcModes Mode
         {
             get
             {
-                IrisController.RcModes val =  IrisController.RcModes.Unknown;
+                RcModes val =  RcModes.Unknown;
                 ushort rawVal = MavLinkMessage.chan5_raw;
 
-                if (rawVal < ((ushort)IrisController.RcModes.Stabilize + 5))
-                    return IrisController.RcModes.Stabilize;
+                if (rawVal < ((ushort)RcModes.Stabilize + 5))
+                    return RcModes.Stabilize;
 
-                if (rawVal < ((ushort)IrisController.RcModes.Loiter + 5))
-                    return IrisController.RcModes.Loiter;
+                if (rawVal < ((ushort)RcModes.Loiter + 5))
+                    return RcModes.Loiter;
 
-                if (rawVal < ((ushort)IrisController.RcModes.Auto + 5))
-                    return IrisController.RcModes.Auto;
+                if (rawVal < ((ushort)RcModes.Auto + 5))
+                    return RcModes.Auto;
 
-                if (rawVal < ((ushort)IrisController.RcModes.Stabilize2 + 5))
-                    return IrisController.RcModes.Stabilize2;
+                if (rawVal < ((ushort)RcModes.Stabilize2 + 5))
+                    return RcModes.Stabilize2;
 
-                if (rawVal < ((ushort)IrisController.RcModes.AltHold + 5))
-                    return IrisController.RcModes.AltHold;
+                if (rawVal < ((ushort)RcModes.AltHold + 5))
+                    return RcModes.AltHold;
 
-                if (rawVal < ((ushort)IrisController.RcModes.RTL + 5))
-                    return IrisController.RcModes.RTL;
+                if (rawVal < ((ushort)RcModes.RTL + 5))
+                    return RcModes.RTL;
 
                 return val;
             }

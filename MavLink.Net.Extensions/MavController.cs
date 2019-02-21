@@ -14,7 +14,7 @@ namespace MavLink.Net.Extensions
     /// <summary>
     /// Provides interface for controlling a MAV via MavLink data link.
     /// </summary>
-    abstract public class MavController : IDisposable
+    abstract public partial class MavController : IDisposable
     {
         /// <summary>
         /// indicates whether the controller is sending control signals to the UAV
@@ -38,8 +38,14 @@ namespace MavLink.Net.Extensions
         public bool Armed { get; protected set; }
         public bool TMstreamEnabled { get; private set; }
 
+        /// <summary>
+        /// returns the version (1.0/2.0) currently negotiated for use over the wire/air between 
+        /// the the two nodes  GCS/MAV
+        /// </summary>
+        public MavlinkWireVersion MavlinkWireVersion => myLinkMan.MavlinkWireVersion;
+
         public byte SystemID { get { return rcSetVals.target_system; } }
-        public byte ComponetID { get { return rcSetVals.target_component; } }
+        public byte ComponentID { get { return rcSetVals.target_component; } }
 
         private mavlink_rc_channels_override_t rcSetVals;
         private mavlink_heartbeat_t hb;
@@ -105,6 +111,36 @@ namespace MavLink.Net.Extensions
             set { lock (this) { rcSetVals.chan5_raw = value; } }
         }
 
+        /// <summary>
+        /// 0-100%  Maps to Chan3 in MavController
+        /// </summary>
+        virtual public ushort Throttle
+        {
+            get
+            {
+                ushort val = 0;
+
+                if (Chan3 >= RawMin)
+                    val = (ushort)((Chan3 - RawMin) / 10f);
+
+                return val;
+            }
+            set
+            {
+                Chan3 = (ushort)((1f + value / 100f) * RawMin);
+            }
+        }
+
+        /// <summary>
+        /// The mode from the mavlink_rc_channels_override_t msg or the mavlink_rc_channels_raw_t.
+        /// Setting this mode will set the val of the mavlink_rc_channels_override_t mode channel
+        /// when OverrideRC() is called.
+        /// </summary>
+        virtual public RcModes RcMode
+        {
+            get { return (RcModes)Chan5; }
+            set { Chan5 = (ushort)value; }
+        }
 
         #region life cycle methods
 
@@ -165,6 +201,33 @@ namespace MavLink.Net.Extensions
             missionAckAre = new AutoResetEvent(false);
         }
 
+        /// <summary>
+        /// use the default name provided to requst the full parameter list from remote system
+        /// </summary>
+        /// <param name="name"></param>
+        public void RequstParameter(string name = "all")
+        {
+            if(name == "all")
+            {
+                ListAllParameters();
+            }
+            else
+            {
+
+            }
+        }
+
+        private void ListAllParameters()
+        {
+            var cmd = new mavlink_param_request_list_t
+            {
+                target_system = SystemID,
+                target_component = ComponentID,//some GC use MAV_COMP_ID_ALL to force all params, even sub-systems
+            };
+
+            SendMsg( MAVLINK_MSG_ID.PARAM_REQUEST_LIST, cmd);
+        }
+
         public void Dispose()
         {
             //if (HasCtl)
@@ -211,13 +274,13 @@ namespace MavLink.Net.Extensions
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
             if (handshakeTimeout == null)
-                handshakeTimeout = new Timer(StopVersionReq, null, timeout, Timeout.Infinite);//only call once
+                handshakeTimeout = new Timer((state) => StopVersionReq(), null, timeout, Timeout.Infinite);//only call once
 
             if (handshakeTimer == null)
                 handshakeTimer = new Timer((state) => RequestMavlink20(), null, 50, 300);
         }
 
-        private void StopVersionReq(object state)
+        private void StopVersionReq()
         {
             Debug.WriteLine("**************Ending Autopilot version request****************");
             handshakeTimer?.Dispose();
@@ -255,6 +318,8 @@ namespace MavLink.Net.Extensions
                     if (t.Status == TaskStatus.RanToCompletion)
                     {
                         var e = t.Result;
+
+                        StopVersionReq();
 
                         mav20Supported = e.MavLinkMessage.result == (int)MAV_CMD_ACK.OK;
 
@@ -304,22 +369,43 @@ namespace MavLink.Net.Extensions
                 param1 = 1,
             };
 
-            myLinkMan.SendMsg<mavlink_command_int_t>(myWriteStream, 
-                                                    MAVLINK_MSG_ID.COMMAND_INT, 
-                                                    cmd, 
-                                                    format: MavlinkWireVersion.Mavlink20);
+            SendMsg( MAVLINK_MSG_ID.COMMAND_INT, 
+                    cmd, 
+                    format: MavlinkWireVersion.Mavlink20);
         }
 
         /// <summary>
-        /// needs to go in controller
+        /// requests Auto Pilot s/w version
         /// </summary>
         /// <param name="state"></param>
         public void RequestAutoPilotVersion()
         {
             //**TODO: Should I make a Send20, or set a flag?
-            myLinkMan.SendMsg<mavlink_autopilot_version_request_t>(myWriteStream,
-                                                        MAVLINK_MSG_ID.AUTOPILOT_VERSION_REQUEST,
-                                                        new mavlink_autopilot_version_request_t());
+            SendMsg(MAVLINK_MSG_ID.AUTOPILOT_VERSION_REQUEST, new mavlink_autopilot_version_request_t());
+        }
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="paramName">16 char or less string</param>
+        /// <param name="val"></param>
+        /// <param name="type"></param>
+        public void SetParameter(string paramName, float val, MAV_PARAM_TYPE type)
+        {
+            if (paramName.Length > 16) throw new ArgumentOutOfRangeException($"{nameof(paramName)}", "must be < 16 chars");
+
+            var pset = new mavlink_param_set_t
+            {
+                param_id = new byte[16],
+                target_component = ComponentID,
+                target_system = SystemID,
+                param_type = (byte)type,
+                param_value = val
+            };
+
+            System.Text.Encoding.UTF8.GetBytes(paramName).CopyTo(pset.param_id, 0);
+
+            SendMsg( MAVLINK_MSG_ID.PARAM_SET, pset); //**TODO: set up a timeout for the ack, and re-send?
         }
 
         #endregion
@@ -451,7 +537,7 @@ namespace MavLink.Net.Extensions
             cmd.target_component = rcSetVals.target_component;
             cmd.target_system = rcSetVals.target_system;
 
-            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
 
@@ -503,23 +589,24 @@ namespace MavLink.Net.Extensions
             cmd.param1 = (float)RebootShutdown.Reboot;
             cmd.target_system = rcSetVals.target_system;//get the system ID to shutdown
 
-            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         #region start TM stream
         /// <summary>
         /// sends a request to the UAV to start its telemetry stream.
+        /// Depricated? https://mavlink.io/en/messages/common.html#MAV_DATA_STREAM
         /// </summary>
         /// <param name="id"></param>
         /// <param name="hzrate"></param>
-        public void RequestDatastream(MAV_DATA_STREAM id, int hzrate)
+        public void RequestDatastream(MAV_DATA_STREAM id = MAV_DATA_STREAM.ALL, int hzrate = 10)
         {
             RequestDatastream(id, hzrate, true);
 
             TMstreamEnabled = true;
         }
 
-        public void StopDatastream(MAV_DATA_STREAM id)
+        virtual public void StopDatastream(MAV_DATA_STREAM id)
         {
             RequestDatastream(id, 1, false);
 
@@ -553,9 +640,11 @@ namespace MavLink.Net.Extensions
             req.req_stream_id = (byte)id; // id
 
             //**TODO: can we use a task here? or should we look @ making a send queue?
-            myLinkMan.SendMsg(myWriteStream, MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
+            SendMsg( MAVLINK_MSG_ID.REQUEST_DATA_STREAM, req, 2);
         }
         #endregion 
+
+
 
         #region send loiter WP
 
@@ -573,7 +662,7 @@ namespace MavLink.Net.Extensions
 
         private void HbTimerTick(object state)
         {
-            myLinkMan.SendMsg<mavlink_heartbeat_t>(myWriteStream, MAVLINK_MSG_ID.HEARTBEAT, hb);//, format:myLinkMan.MavlinkWireVersion);
+            SendMsg( MAVLINK_MSG_ID.HEARTBEAT, hb);//, format:myLinkMan.MavlinkWireVersion);
         }
 
         //public event MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAck
@@ -623,59 +712,59 @@ namespace MavLink.Net.Extensions
             //if (MissionAckCB != null)
             //    myLinkMan.MissionAckRx += MissionAckCB;
 
-            SetMode(ArduModes.Guided);
+            SetMode(MAV_MODE.GUIDED_DISARMED);
 
             //set a Guided waypoint
-            myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+            SendMsg( MAVLINK_MSG_ID.MISSION_ITEM, cmd);
         }
 
-        virtual public async Task<bool> UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
-                            float minRadius = 1,
-                            uint loiterTime = 0,
-                            AutoContinueModes autoContinue = AutoContinueModes.Yes,
-                            //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
-                            MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
-        {
-            //**TODO: chck input is non-0!
-            if (lat == 0 || lon == 0)
-                throw new ArgumentOutOfRangeException(
-                                        "must provide non-zero lat, lon");
+        //virtual public async Task<bool> UploadMissionWaypoint(float lat, float lon, float alt, ushort waypointIndex,
+        //                    float minRadius = 1,
+        //                    uint loiterTime = 0,
+        //                    AutoContinueModes autoContinue = AutoContinueModes.Yes,
+        //                    //MavLinkManager.MavLinkMessageHandler<mavlink_mission_ack_t> MissionAckCB = null,
+        //                    MAV_FRAME frame = MAV_FRAME.GLOBAL_RELATIVE_ALT)
+        //{
+        //    //**TODO: chck input is non-0!
+        //    if (lat == 0 || lon == 0)
+        //        throw new ArgumentOutOfRangeException(
+        //                                "must provide non-zero lat, lon");
 
-            mavlink_mission_item_t cmd = new mavlink_mission_item_t();
-            //MAV_CMD.;
-            cmd.command = (byte)MAV_CMD.WAYPOINT;
-            cmd.target_system = rcSetVals.target_system;
-            cmd.target_component = rcSetVals.target_component;
-            //AP Mission planner is in conflict with the mavlink_mission_item_t comments on param1/2
-            //1/2 swapped.
-            cmd.param2 = minRadius;//minimum radius (m)
-            cmd.param1 = loiterTime;//secs to loiter
-            cmd.seq = waypointIndex;
-            cmd.current = 0;//don't know why this is set to 2!?
-            cmd.autocontinue = (byte)autoContinue;
-            cmd.x = lat;
-            cmd.y = lon;
-            cmd.z = alt;
-            cmd.frame = (byte)frame;
+        //    mavlink_mission_item_t cmd = new mavlink_mission_item_t();
+        //    //MAV_CMD.;
+        //    cmd.command = (byte)MAV_CMD.WAYPOINT;
+        //    cmd.target_system = rcSetVals.target_system;
+        //    cmd.target_component = rcSetVals.target_component;
+        //    //AP Mission planner is in conflict with the mavlink_mission_item_t comments on param1/2
+        //    //1/2 swapped.
+        //    cmd.param2 = minRadius;//minimum radius (m)
+        //    cmd.param1 = loiterTime;//secs to loiter
+        //    cmd.seq = waypointIndex;
+        //    cmd.current = 0;//don't know why this is set to 2!?
+        //    cmd.autocontinue = (byte)autoContinue;
+        //    cmd.x = lat;
+        //    cmd.y = lon;
+        //    cmd.z = alt;
+        //    cmd.frame = (byte)frame;
 
-            ////**TODO: need to sub to mission_ack?
-            //if (MissionAckCB != null)
-            //    myLinkMan.MissionAckRx += MissionAckCB;
+        //    ////**TODO: need to sub to mission_ack?
+        //    //if (MissionAckCB != null)
+        //    //    myLinkMan.MissionAckRx += MissionAckCB;
 
-            //not Rx-ing acks...
-            //myLinkMan.MissionAckRx += MissionuploadAck;
+        //    //not Rx-ing acks...
+        //    //myLinkMan.MissionAckRx += MissionuploadAck;
 
-            //reset flagto know if the ack was Rx, or it timed out.
-            accepted = false;
+        //    //reset flagto know if the ack was Rx, or it timed out.
+        //    accepted = false;
 
-            //set a Guided waypoint
-            myLinkMan.SendMsg<mavlink_mission_item_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ITEM, cmd);
+        //    //set a Guided waypoint
+        //    SendMsg( MAVLINK_MSG_ID.MISSION_ITEM, cmd);
 
-            //wait for ack....
-            //missionAckAre.WaitOne(4000);//timeout after 4 sec.
+        //    //wait for ack....
+        //    //missionAckAre.WaitOne(4000);//timeout after 4 sec.
 
-            return accepted;
-        }
+        //    return accepted;
+        //}
 
         /// <summary>
         /// must call this before uploading mission waypnts.
@@ -684,67 +773,40 @@ namespace MavLink.Net.Extensions
         {
             mavlink_mission_count_t cmd = new mavlink_mission_count_t();
             cmd.count = count;
-            cmd.target_component = ComponetID;
+            cmd.target_component = ComponentID;
             cmd.target_system = SystemID;
 
-            myLinkMan.SendMsg<mavlink_mission_count_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_COUNT, cmd);
+            SendMsg( MAVLINK_MSG_ID.MISSION_COUNT, cmd);
         }
+
+
+        //protected volatile bool accepted = false;
+        //private void MissionuploadAck(MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
+        //{
+        //    if (((MissionAckEventArgs)msg).Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
+        //    {
+        //        //myLinkMan.MissionAckRx -= MissionuploadAck;
+        //        accepted = true;
+        //    }
+        //    //else give some feed back?
+
+        //    missionAckAre.Set();//unblock the waiting thread
+        //}
+
 
         /// <summary>
-        /// sends a msg to mark the end of mission waypoint editing
-        /// </summary>
-        virtual public async Task<bool> EndMissionWaypoints()
-        {
-            //**TODO: need refactor.  not sure this was ever valid?  Appears not valid in MAV2.0, as no ENUM_END val
-
-            var req = new mavlink_mission_ack_t();
-            req.target_system = SystemID;
-            req.target_component = ComponetID;
-            req.type = (byte)MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;//tell the AV that this is end of waypoints
-
-            myLinkMan.SendMsg<mavlink_mission_ack_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_ACK, req);
-
-            //           return true;
-
-            //return false to indicate no-op, but avoid larger re-factor right now
-            return await Task.FromResult(false);
-        }
-
-        protected volatile bool accepted = false;
-        private void MissionuploadAck(MavlinkMsgEventArgs<mavlink_mission_ack_t> msg)
-        {
-            if (((MissionAckventArgs)msg).Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
-            {
-                //myLinkMan.MissionAckRx -= MissionuploadAck;
-                accepted = true;
-            }
-            //else give some feed back?
-
-            missionAckAre.Set();//unblock the waiting thread
-        }
-
-        public virtual void ClearMission()
-        {
-            mavlink_mission_clear_all_t cmd = new mavlink_mission_clear_all_t();
-            cmd.target_component = ComponetID;
-            cmd.target_system = SystemID;
-
-            myLinkMan.SendMsg<mavlink_mission_clear_all_t>(myWriteStream, MAVLINK_MSG_ID.MISSION_CLEAR_ALL, cmd, 2);
-        }
-
-        /// <summary>
-        /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors
+        /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors (ardu pilot only?)
         /// </summary>
         public virtual void ArmMotors()
         {
             mavlink_command_long_t cmd = new mavlink_command_long_t();
             cmd.command = (ushort)MAV_CMD.COMPONENT_ARM_DISARM;
             cmd.param1 = BitConverter.GetBytes(true)[0];
-            cmd.target_component = 250;//??
+            cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
             cmd.target_system = rcSetVals.target_system;
 
 
-            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
 
             Armed = true;
         }
@@ -753,15 +815,13 @@ namespace MavLink.Net.Extensions
         /// Set the flight mode
         /// </summary>
         /// <param name="mode"></param>
-        public virtual void SetMode(ArduModes mode)
+        public virtual void SetMode(MAV_MODE mode)
         {
             mavlink_set_mode_t cmd = new mavlink_set_mode_t();
-            cmd.base_mode = (byte)1;//????**TODO
-            cmd.custom_mode = (byte)mode;
+            cmd.base_mode = (byte)mode;//????**TODO
             cmd.target_system = rcSetVals.target_system;
 
-
-            myLinkMan.SendMsg<mavlink_set_mode_t>(myWriteStream, MAVLINK_MSG_ID.SET_MODE, cmd);
+            SendMsg( MAVLINK_MSG_ID.SET_MODE, cmd);
         }
 
         /// <summary>
@@ -781,7 +841,7 @@ namespace MavLink.Net.Extensions
             cmd.command = (ushort)MAV_CMD.DO_SET_HOME;
             cmd.param1 = BitConverter.GetBytes(true)[0];
 
-            myLinkMan.SendMsg<mavlink_command_long_t>(myWriteStream, MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
         }
 
         private void SendRcCmd()
@@ -795,8 +855,7 @@ namespace MavLink.Net.Extensions
                 lock (this)
                     sendVals = rcSetVals;//get a copy to send
 
-                myLinkMan.SendMsg<mavlink_rc_channels_override_t>(myWriteStream, MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE,
-                                                                        sendVals);
+                SendMsg(MAVLINK_MSG_ID.RC_CHANNELS_OVERRIDE, sendVals);
             }
             catch (Exception e)
             {
@@ -812,5 +871,66 @@ namespace MavLink.Net.Extensions
 #endif
             }
         }
+
+        /// <summary>
+        /// Sends a message per specified MAVLINK_MSG_ID.  Generics used to verify sending correct payload
+        /// </summary>
+        /// <typeparam name="TMavStruct"></typeparam>
+        /// <param name="msgId"></param>
+        /// <param name="payload"></param>
+        public async void SendMsg<TMavStruct>( MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20, MavlinkWireVersion format = MavlinkWireVersion.Mavlink10) where TMavStruct : struct
+        {
+            //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
+
+            if (myWriteStream == null) return;
+
+            int sleep = (int)(1000 * 1f / Hz);
+
+            //get the packet ( we need a local ref to the array for length)
+            //**TODO: need to increment the msg sends for the sequence num.?
+            //byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
+
+            byte[] packet;
+
+            //if the dected version is 2.0, use it no matter what is specified in param?
+            if (format != MavlinkWireVersion
+                &&
+                MavlinkWireVersion == MavlinkWireVersion.Mavlink20)
+            {
+                format = MavlinkWireVersion.Mavlink20;
+            }
+
+            if (format == MavlinkWireVersion.Mavlink10)
+                packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
+            else
+                packet = payload.GenPacket20<TMavStruct>(msgId, sequence++);
+
+
+            for (int i = 0; i < sendCount; ++i, ++totalSends)
+            {
+                if (i > 0)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(sleep)).ConfigureAwait(false);
+                    //assumes v 1.0
+                    packet[2] = sequence++;
+                }
+                try
+                {
+                    //**TODO: fix this mess!
+
+                    Debug.WriteLine($"sending {format} format msg: {msgId}");
+
+                    //lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
+                    myWriteStream.Write(packet, 0, packet.Length);
+                    myWriteStream.Flush();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"{nameof(MavLinkManager)}.{nameof(SendMsg)} write error: " + ex);
+                }
+            }
+        }
+        private uint totalSends = 0x0;
+        private volatile byte sequence = 0x0;
     }
 }

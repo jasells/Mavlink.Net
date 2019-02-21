@@ -10,8 +10,8 @@ namespace MavTesting
 {
     public partial class ThrottleControl : UserControl, IDisposable
     {
-        public IrisController.RcModes Mode { get; protected set;}
-        private IrisController.RcModes lastMode;
+        public RcModes Mode { get; protected set;}
+        private RcModes lastMode;
 
         public event EventHandler ThrottleChanged
         {
@@ -21,7 +21,7 @@ namespace MavTesting
 
         public ushort ThrottleValue { get { return (ushort)tbThrottle.Value; } }
 
-        public delegate void FlightModeChangedHandler(ThrottleControl sender, IrisController.RcModes mode);
+        public delegate void FlightModeChangedHandler(ThrottleControl sender, RcModes mode);
         public event FlightModeChangedHandler ModeChanged;
         
         virtual protected void OnModeChange()
@@ -108,16 +108,16 @@ namespace MavTesting
             //rdoLtr.Checked = true;
             switch (lastMode)
             {
-                case IrisController.RcModes.Stabilize:
+                case RcModes.Stabilize:
                     rdoStabilze.Checked = true;
                     break;
-                case IrisController.RcModes.Loiter:
+                case RcModes.Loiter:
                     rdoLtr.Checked = true;
                     break;
-                case IrisController.RcModes.RTL:
+                case RcModes.RTL:
                     rdoRTL.Checked = true;
                     break;
-                case IrisController.RcModes.Auto:
+                case RcModes.Auto:
                     rdoAuto.Checked = true;
                     break;
             }
@@ -151,15 +151,15 @@ namespace MavTesting
         private void SetMode()
         {
             if (rdoStabilze.Checked)
-                Mode = IrisController.RcModes.Stabilize;
+                Mode = RcModes.Stabilize;
             else if (rdoRTL.Checked)
-                Mode = IrisController.RcModes.RTL;
+                Mode = RcModes.RTL;
             else if (rdoAlt.Checked)
-                Mode = IrisController.RcModes.AltHold;
+                Mode = RcModes.AltHold;
             else if (rdoLtr.Checked)
-                Mode = IrisController.RcModes.Loiter;
+                Mode = RcModes.Loiter;
             else if (rdoAuto.Checked)
-                Mode = IrisController.RcModes.Auto;
+                Mode = RcModes.Auto;
         }
 
         //private 

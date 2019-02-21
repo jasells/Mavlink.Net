@@ -2262,9 +2262,10 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 		OFFICIAL=255, 
 	
 	};
-	
-	///<summary> These flags encode the MAV mode. </summary>
-	public enum MAV_MODE_FLAG: byte
+
+    ///<summary> These flags encode the MAV mode. </summary>
+    [Flags]
+    public enum MAV_MODE_FLAG: byte
 	{
 			///<summary> 0b00000001 Reserved for future use. | </summary>
 		[Description("0b00000001 Reserved for future use.")]
@@ -2292,9 +2293,10 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 		SAFETY_ARMED=128, 
 	
 	};
-	
-	///<summary> These values encode the bit positions of the decode position. These values can be used to read the value of a flag bit by combining the base_mode variable with AND with the flag position value. The result will be either 0 or 1, depending on if the flag is set or not. </summary>
-	public enum MAV_MODE_FLAG_DECODE_POSITION: int /*default*/
+
+    ///<summary> These values encode the bit positions of the decode position. These values can be used to read the value of a flag bit by combining the base_mode variable with AND with the flag position value. The result will be either 0 or 1, depending on if the flag is set or not. </summary>
+    [Flags]
+    public enum MAV_MODE_FLAG_DECODE_POSITION: int /*default*/
 	{
 			///<summary> Eighth bit: 00000001 | </summary>
 		[Description("Eighth bit: 00000001")]
@@ -2340,10 +2342,11 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 		HOLD_AT_SPECIFIED_POSITION=3, 
 	
 	};
-	
-	///<summary> These defines are predefined OR-combined mode flags. There is no need to use values from this enum, but it    
-///               simplifies the use of the mode flags. Note that manual input is enabled in all modes as a safety override. </summary>
-	public enum MAV_MODE: byte
+
+    ///<summary> These defines are predefined OR-combined mode flags. There is no need to use values from this enum, but it    
+    ///               simplifies the use of the mode flags. Note that manual input is enabled in all modes as a safety override. </summary>
+    [Flags]
+    public enum MAV_MODE: byte
 	{
 			///<summary> System is not ready to fly, booting, calibrating, etc. No flag is set. | </summary>
 		[Description("System is not ready to fly, booting, calibrating, etc. No flag is set.")]

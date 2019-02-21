@@ -32,7 +32,7 @@ namespace MavLink.Net.Core
         public uint TotalPackets { get { return decoder.TotalPackets; } }
 
         /// <summary>
-        /// 100% = no dropped packets.
+        /// 100% = no dropped packets.  Downlink
         /// </summary>
         public float LinkQuality => qual;
 
@@ -91,7 +91,11 @@ namespace MavLink.Net.Core
         Rx.MavlinkSubject<GpsEventArgs> GpsUpdates;
         Rx.MavlinkSubject<CmdAckEventArgs> CmdAks;
         Rx.MavlinkSubject<GpsRawIntEventArgs> RawGpsUpdates;
-        Rx.MavlinkSubject<MissionAckventArgs> MissionAcks;
+        Rx.MavlinkSubject<MissionAckEventArgs> MissionAcks;
+        Rx.MavlinkSubject<MissionRequestEventArgs> MissionReqs;
+        Rx.MavlinkSubject<MissionItem> MissionItems;
+        Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_current_t>> CurrentMissionItems;
+        Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_count_t>> MissionCount;
         Rx.MavlinkSubject<RcRawChanEventArgs> RcRawUpdates;
         Rx.MavlinkSubject<RcChanEventArgs> RcChanUpdates;
         Rx.MavlinkSubject<Parameter> ParamUpdates;
@@ -123,7 +127,18 @@ namespace MavLink.Net.Core
         /// <summary>
         /// raised when a mavlink_mission_ack_t message is received
         /// </summary>
-        public IObservable<MissionAckventArgs> MissionAckRx { get => this.MissionAcks.Stream; }
+        public IObservable<MissionAckEventArgs> MissionAckRx { get => this.MissionAcks.Stream; }
+
+        public IObservable<MissionRequestEventArgs> MissionRequestRx { get => this.MissionReqs.Stream; }
+
+        public IObservable<MissionItem> MissionItemsRx { get => this.MissionItems.Stream; }
+
+        public IObservable<MavlinkMsgEventArgs<mavlink_mission_count_t>> MissionCountRx { get => this.MissionCount.Stream; }
+
+        /// <summary>
+        /// provides the latest Mission Item reported as active, or en-route
+        /// </summary>
+        public IObservable<MavlinkMsgEventArgs<mavlink_mission_current_t>> CurrentMissionItemRx { get => CurrentMissionItems.Stream; }
 
 
         /// <summary>
@@ -209,7 +224,15 @@ namespace MavLink.Net.Core
 
             CmdAks = new Rx.MavlinkSubject<CmdAckEventArgs>(MAVLINK_MSG_ID.COMMAND_ACK);
 
-            MissionAcks = new Rx.MavlinkSubject<MissionAckventArgs>(MAVLINK_MSG_ID.MISSION_ACK);
+            MissionAcks = new Rx.MavlinkSubject<MissionAckEventArgs>(MAVLINK_MSG_ID.MISSION_ACK);
+
+            MissionReqs = new Rx.MavlinkSubject<MissionRequestEventArgs>(MAVLINK_MSG_ID.MISSION_REQUEST);
+
+            MissionItems = new Rx.MavlinkSubject<MissionItem>(MAVLINK_MSG_ID.MISSION_ITEM_INT);
+
+            MissionCount = new Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_count_t>>(MAVLINK_MSG_ID.MISSION_COUNT);
+
+            CurrentMissionItems = new Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_current_t>>(MAVLINK_MSG_ID.MISSION_CURRENT);
 
             RawGpsUpdates = new Rx.MavlinkSubject<GpsRawIntEventArgs>(MAVLINK_MSG_ID.GPS_RAW_INT);
 
@@ -288,7 +311,7 @@ namespace MavLink.Net.Core
         /// <param name="SystemID">value of 1 will subscribe to first autopilot observed with SystemID = 1 </param>
         /// <param name="Component"></param>
         /// <returns></returns>
-        public MavLinkManager ObservePackets(PacketDecoder decoder, int SystemID = 1, int Component = 1 )
+        virtual public MavLinkManager ObservePackets(PacketDecoder decoder, int SystemID = 1, int Component = 1 )
         {
             this.decoder = decoder;
 
@@ -299,7 +322,10 @@ namespace MavLink.Net.Core
             GpsUpdates.ObservePackets(packetStream, p => new GpsEventArgs(p), SystemID);
             StatusTextUpdates.ObservePackets(packetStream, p => new StatusTextEventArgs(p), SystemID);
             CmdAks.ObservePackets(packetStream, p => new CmdAckEventArgs(p), SystemID);
-            MissionAcks.ObservePackets(packetStream, p => new MissionAckventArgs(p), SystemID);
+            MissionAcks.ObservePackets(packetStream, p => new MissionAckEventArgs(p), SystemID);
+            MissionReqs.ObservePackets(packetStream, p => new MissionRequestEventArgs(p), SystemID);
+            MissionItems.ObservePackets(packetStream, p => new MissionItem(p), SystemID);
+            MissionCount.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_mission_count_t>(p), SystemID);
             RawGpsUpdates.ObservePackets(packetStream, p => new GpsRawIntEventArgs(p), SystemID);
             RcRawUpdates.ObservePackets(packetStream, p => new RcRawChanEventArgs(p), SystemID);
             RcChanUpdates.ObservePackets(packetStream, p => new RcChanEventArgs(p), SystemID);
@@ -347,6 +373,15 @@ namespace MavLink.Net.Core
             //                }
             //            });
 
+            //packetStream.ObserveOn(TaskPoolScheduler.Default)
+            //            .Where(p => p.MessageID == MAVLINK_MSG_ID.MISSION_ITEM_INT || p.MessageID == MAVLINK_MSG_ID.MISSION_ITEM)
+            //            .Subscribe(p =>
+            //            {
+            //                mavlink_mission_item_int_t m;
+            //                if (p.MessageID == MAVLINK_MSG_ID.MISSION_ITEM_INT)
+            //                    Debug.WriteLine($"Mission: {p.Deserialize<mavlink_mission_item_int_t>().seq}");
+            //            });
+
 
             disposables.Add(win);
 
@@ -354,65 +389,6 @@ namespace MavLink.Net.Core
         }
 
 
-        /// <summary>
-        /// Sends a message per specified MAVLINK_MSG_ID.  Generics used to aid sending correct payload struct
-        /// </summary>
-        /// <typeparam name="TMavStruct"></typeparam>
-        /// <param name="msgId"></param>
-        /// <param name="payload"></param>
-        public async void SendMsg<TMavStruct>(System.IO.Stream writeStream, MAVLINK_MSG_ID msgId, TMavStruct payload, int sendCount = 1, int Hz = 20, MavlinkWireVersion format = MavlinkWireVersion.Mavlink10) where TMavStruct: struct
-        {
-            //**TODO: check MAVLINK_MSG_ID and TMavStruct match?
-
-            if (writeStream == null) return;
-
-            int sleep = (int)(1000 * 1f / Hz);
-
-            //get the packet ( we need a local ref to the array for length)
-            //**TODO: need to increment the msg sends for the sequence num.?
-            //byte[] packet = GenerateMAVLinkPacket(msgId, payload, sequence++);
-
-            byte[] packet;
-
-            //if the dected version is 2.0, use it no matter what is specified in param?
-            if (format != MavlinkWireVersion
-                && 
-                MavlinkWireVersion == MavlinkWireVersion.Mavlink20)
-            {
-                format = MavlinkWireVersion.Mavlink20;
-            }
-
-            if (format == MavlinkWireVersion.Mavlink10)
-                packet = payload.GenPacket<TMavStruct>(msgId, sequence++);
-            else
-                packet = payload.GenPacket20<TMavStruct>(msgId, sequence++);
-
-
-            for (int i = 0; i < sendCount; ++i, ++totalSends)
-            {
-                if (i > 0)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(sleep)).ConfigureAwait(false);
-                    //assumes v 1.0
-                    packet[2] = sequence++;
-                }
-                try
-                {
-                    //**TODO: fix this mess!
-
-                    Debug.WriteLine($"sending {format} format msg: {msgId}");
-
-                    //lock (this)//we can read and write @ same time... so lock on this for the send...//**TOOD: check might need some validation that we're ok
-                    writeStream.Write(packet, 0, packet.Length);
-                    writeStream.Flush();
-                }
-                catch(Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"{nameof(MavLinkManager)}.{nameof(SendMsg)} write error: " + ex);
-                }
-            }
-        }
-        private uint totalSends = 0x0;
-        private volatile byte sequence = 0x0;
+        
     }
 }

@@ -1,10 +1,333 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
+using MavLink.Net.Generated;
+using System.Threading;
+using MavLink.Net.Core;
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
+using System.Reactive.Concurrency;
+using Debug = System.Diagnostics.Debug;
+using System.Linq;
+using MavLink.Net.Extensions.MissionProtocol;
 
 namespace MavLink.Net.Extensions
 {
-    class ArduPilotController
+    /// <summary>
+    /// specifc impl for Iris quad copter controll
+    /// </summary>
+    public class ArduPilotController : MavController
     {
+        public delegate void ArmedStatusChangedHandler(bool armed);
+        public event ArmedStatusChangedHandler ArmedStatusChanged;
+
+        public ArduPilotController(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
+            : base(writeStream, myLinkMan, SystemID, ComponentID)
+        {
+            //set the RC defaults here...
+            Roll = (RawMax - RawMin) / 2;
+            Pitch = Roll;
+            RcMode = RcModes.Loiter;
+            Throttle = 0;
+
+            //TestMission();
+        }
+
+        
+
+        ///// <summary>
+        ///// 0-100%  Maps to Chan3 in MavController
+        ///// </summary>
+        //public ushort Throttle
+        //{
+        //    get
+        //    {
+        //        ushort val = 0;
+
+        //        if (Chan3 >= RawMin)
+        //            val = (ushort)((Chan3 - RawMin) / 10f);
+
+        //        return val;
+        //    }
+        //    set
+        //    {
+        //        Chan3 = (ushort)((1f + value / 100f) * RawMin);
+        //    }
+        //}
+
+        /// <summary>
+        /// turn nose left right (ccw, cc)
+        /// 0-1000 0 = left, 1000 = right, 500 = centered
+        /// </summary>
+        public ushort Yaw
+        {
+            get
+            {
+                ushort val = 0;
+
+                if (Chan4 >= RawMin)
+                    val = (ushort)((Chan4 - RawMin));
+
+                return val;
+            }
+            set
+            {
+                if (value < 1001)
+                    Chan4 = (ushort)(value + RawMin);
+                else
+                    Chan4 = RawMax;
+
+            }
+        }
+
+        /// <summary>
+        /// Pitch nose up/down
+        /// 0-1000 0 = up, 1000 = down, 500 = centered
+        /// </summary>
+        public ushort Pitch
+        {
+            get
+            {
+                ushort val = 0;
+
+                if (Chan2 >= RawMin)
+                    val = (ushort)((Chan2 - RawMin));
+
+                return val;
+            }
+            set
+            {
+                if (value < 1001)
+                    Chan2 = (ushort)(value + RawMin);
+                else
+                    Chan2 = RawMax;
+
+            }
+        }
+
+        /// <summary>
+        /// Move left/right while maintaining current heading
+        /// 0-1000 0 = left, 1000 = right, 500 = centered
+        /// </summary>
+        public ushort Roll
+        {
+            get
+            {
+                ushort val = 0;
+
+                if (Chan1 >= RawMin)
+                    val = (ushort)((Chan1 - RawMin));
+
+                return val;
+            }
+            set
+            {
+                if (value < 1001)
+                    Chan1 = (ushort)(value + RawMin);
+                else
+                    Chan1 = RawMax;
+
+            }
+        }
+
+        /// <summary>
+        /// Arms the motors for flight.
+        /// </summary>
+        public void ArmIris()
+        {
+            if (!Armed || Throttle == 0)
+            {
+                //handle some events so we know when to reset the control values?            
+                //myLinkMan.StatusTextRx += myLinkMan_StatusTextRx;
+                myLinkMan.StatusTextRx.Take(1)
+                            .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                            .ToTask()
+                            .ContinueWith(t => myLinkMan_StatusTextRx(t.Result));
+                            //.Subscribe(txt => myLinkMan_StatusTextRx(txt));
+
+                if (!HasCtl)
+                    OverrideRC();
+
+                //set the controls to "activate" the iris
+                Yaw = RawMax;
+                Throttle = 0;
+            }
+        }
+
+        /// <summary>
+        /// gives control back to RC unit/disarms.
+        /// </summary>
+        public void ReleaseAndDisarm()
+        {
+            base.ReleaseControlAsync();
+
+            //**TODO: need better state management here.... once armed, can't disarm...
+            Armed = false;
+        }
+
+        void myLinkMan_StatusTextRx(MavlinkMsgEventArgs<mavlink_statustext_t> msg)
+        {
+            //when we see the barometer or xxx initialize msg we know the Iris motors are armed...
+            //wish there was a better way.
+            StatusTextEventArgs args = (StatusTextEventArgs)msg;
+
+            System.Diagnostics.Debug.WriteLine("statustext: " + args.StatusTxt);
+
+            if (args.StatusTxt.Contains("barometer"))
+                Armed = true;
+            else if (args.StatusTxt.ToLower().Contains("safety"))
+                Armed = false;
+            else if (args.StatusTxt.Contains("PreArm: Bad GPS Pos"))
+            {
+                Armed = false;
+                RcMode = RcModes.Loiter;//reset to a "safe" mode.
+            }
+
+            //Strafe = 0;//release the control to the rc
+            Chan4 = 0;//set raw val to zero to release it.
+
+            if (ArmedStatusChanged != null)
+                ArmedStatusChanged(Armed);
+
+            //myLinkMan.StatusTextRx -= myLinkMan_StatusTextRx;//remove the handler
+        }
+
+        /// <summary>
+        /// true if Iris is currently Auto-launching to a specfied alt.
+        /// </summary>
+        public bool Launching { get { return InLaunch; } }
+        private volatile bool InLaunch = false;
+        private float launchAlt;
+        /// <summary>
+        /// base launch method not implemented via mavlink for Iris.
+        /// The method for Iris sets throttle to 65% until alt is reached.
+        /// 
+        /// OVerrideRC() is called!!!!!!!
+        /// </summary>
+        /// <param name="alt"></param>
+        public async void Launch(uint alt = 3, ushort throttleVal = 65)
+        {
+            //**TODO: need to replace this with a GoTo from current location
+            //to the given alt. (current lat/lon, change only alt)
+            //This RC overrride stuff is too fragile... and unreliable.
+
+            OverrideRC();//commit the override *** must happen first!
+
+            launchAlt = alt;
+
+            InLaunch = true;
+
+            await Task.Delay(150);//give some time for cmd
+
+            //if (VfrHandler == null)
+            //{
+            //    VfrHandler = myLinkMan_VfrHUDRx;
+            //    myLinkMan.VfrHUDevent += VfrHandler;
+            //}
+
+            myLinkMan.VfrHudRx
+                .TakeWhile(msg => msg.MavLinkMessage.alt < launchAlt)
+                .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                .ToTask()
+                .ContinueWith(t => InLaunch = false);//launch is completed
+
+            SetMode(ArduModes.Loiter);//for stability
+            Yaw = 500;
+            Roll = 500;
+            Pitch = 500;
+
+            Throttle = throttleVal;//**TODO: parameterize this?
+        }
+
+        /// <summary>
+        /// **TOOD: need better impl.  requires both base and child imp to work properly...
+        /// maybe privde a protected version or something that only overrides Chan#x?
+        /// </summary>
+        /// <param name="throttleSetting"></param>
+        /// <param name="updateRate"></param>
+        public void OverrideThrottle(ushort throttleSetting = 50, ushort updateRate = 20)
+        {
+            Throttle = throttleSetting;
+
+            base.OverrideChan3(Chan3, updateRate);
+
+            //set the throttle to correct, scaled val
+            Throttle = throttleSetting;
+        }
+
+
+        protected override void RequestMavlink20()
+        {
+            //handshakeTimeout.Change(timeout, Timeout.Infinite);//reset the timeout
+
+            //for arduPilot, the mavlink version is a param, per link (serial port).
+            //we will request the param for the default (telem) port = 1
+
+            RequestAutoPilotVersion();
+
+            var pReq = new mavlink_param_request_read_t()
+            {
+                target_component = ComponentID,
+                target_system = SystemID,
+                param_id = new byte[16],
+                param_index = -1, //force use of ID in AP
+            };
+
+            UTF8Encoding.UTF8.GetBytes("SERIAL1_PROTOCOL").CopyTo(pReq.param_id, 0);
+
+            SendMsg( MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq);
+
+            var ver = MavlinkWireVersion.Mavlink20;
+
+            SetMavlinkVersion(ver);
+
+            //read again
+            //AP won't start sending MAV2.0 unless we do...
+            SendMsg( MAVLINK_MSG_ID.PARAM_REQUEST_READ, pReq, format:ver);
+        }
+
+        /// <summary>
+        /// ArduPilot uses explicit mavlink version parameters, per IO port
+        /// </summary>
+        /// <param name="version"></param>
+        /// <param name="port">the port to which this parameter is mapped (default = 1 is telemetry UART )</param>
+        /// <param name="paramID"></param>
+        public void SetMavlinkVersion(MavlinkWireVersion version,
+                                      byte port = 1)
+        {
+            //**note: this is a fixed size arry in the message, this particular param is exactly right len
+            //var paramID = UTF8Encoding.UTF8.GetBytes($"SERIAL{port}_PROTOCOL");
+
+            //try to set the param
+            var PSet = new mavlink_param_set_t()
+            {
+                param_id = UTF8Encoding.UTF8.GetBytes($"SERIAL{port}_PROTOCOL"),
+                target_component = ComponentID,
+                target_system = SystemID,
+                param_type = (byte)MAV_PARAM_TYPE.UINT8,
+                param_value = (version == MavlinkWireVersion.Mavlink20) ? 2.0f : 1.0f
+            };
+
+#if DEBUG_PRINT
+            System.Diagnostics.Debug.WriteLine($"sending param: SERIAL{port}_PROTOCOL, value {PSet.param_value}");
+#endif
+
+            SendMsg( MAVLINK_MSG_ID.PARAM_SET, PSet);
+        }
+
+        /// <summary>
+        /// Set the flight mode
+        /// </summary>
+        /// <param name="mode"></param>
+        public void SetMode(ArduModes mode)
+        {
+            mavlink_set_mode_t cmd = new mavlink_set_mode_t();
+            cmd.base_mode = (byte)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED;//use custom mode
+            cmd.custom_mode = (byte)mode;
+            cmd.target_system = SystemID;
+
+            SendMsg(MAVLINK_MSG_ID.SET_MODE, cmd);
+        }
     }
 }

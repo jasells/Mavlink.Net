@@ -13,7 +13,8 @@ namespace MavLink.Net.Core.Rx
     public abstract class SerialScheduler
     {
         /// <summary>
-        /// A default single threaded scheduler for pushing new Mavlink messages
+        /// A default single threaded scheduler for pushing new Mavlink messages?
+        /// Possibly keeps ordering, but creates new threads?
         /// </summary>
         readonly public static IScheduler DefaultScheduler = new Lazy<IScheduler>(() => new EventLoopScheduler()).Value;
 
@@ -68,7 +69,7 @@ namespace MavLink.Net.Core.Rx
             return this;
         }
 
-        public MavlinkSubject(MAVLINK_MSG_ID msgID, int bufferSize = 1)
+        public MavlinkSubject(MAVLINK_MSG_ID msgID, int bufferSize = 0)
         {
             //mySched = new EventLoopScheduler();
 
