@@ -32,6 +32,13 @@ namespace MavLink.Net.Extensions
             Throttle = 0;
 
             //TestMission();
+
+            //myLinkMan.CmdAckRx.ObserveOn(MavLink.Net.Core.Rx.SerialScheduler.DefaultScheduler)
+            //                        .Where(ack => ack.Command == MAV_CMD.SET_MODE) // raw value = 11: this is undocumented?
+            //                        .Subscribe(ack =>
+            //                       {
+            //                           Debug.WriteLine($"command ack rx: {ack.Command}");
+            //                       });
         }
 
         
@@ -131,29 +138,30 @@ namespace MavLink.Net.Extensions
             }
         }
 
-        /// <summary>
-        /// Arms the motors for flight.
-        /// </summary>
-        public void ArmIris()
-        {
-            if (!Armed || Throttle == 0)
-            {
-                //handle some events so we know when to reset the control values?            
-                //myLinkMan.StatusTextRx += myLinkMan_StatusTextRx;
-                myLinkMan.StatusTextRx.Take(1)
-                            .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-                            .ToTask()
-                            .ContinueWith(t => myLinkMan_StatusTextRx(t.Result));
-                            //.Subscribe(txt => myLinkMan_StatusTextRx(txt));
+        ///// <summary>
+        ///// Arms the motors for flight.  **TODO: move this to a new Iris specific class ** delete
+        ///// </summary>
+        
+        //public void ArmIris()
+        //{
+        //    if (!Armed || Throttle == 0)
+        //    {
+        //        //handle some events so we know when to reset the control values?            
+        //        //myLinkMan.StatusTextRx += myLinkMan_StatusTextRx;
+        //        myLinkMan.StatusTextRx.Take(1)
+        //                    .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+        //                    .ToTask()
+        //                    .ContinueWith(t => myLinkMan_StatusTextRx(t.Result));
+        //                    //.Subscribe(txt => myLinkMan_StatusTextRx(txt));
 
-                if (!HasCtl)
-                    OverrideRC();
+        //        if (!HasCtl)
+        //            OverrideRC();
 
-                //set the controls to "activate" the iris
-                Yaw = RawMax;
-                Throttle = 0;
-            }
-        }
+        //        //set the controls to "activate" the iris
+        //        Yaw = RawMax;
+        //        Throttle = 0;
+        //    }
+        //}
 
         /// <summary>
         /// gives control back to RC unit/disarms.
@@ -206,6 +214,7 @@ namespace MavLink.Net.Extensions
         /// OVerrideRC() is called!!!!!!!
         /// </summary>
         /// <param name="alt"></param>
+        [Obsolete("$this version of Launch() was written for old versions of ARduPilot and require RCoverride")]
         public async void Launch(uint alt = 3, ushort throttleVal = 65)
         {
             //**TODO: need to replace this with a GoTo from current location
@@ -329,5 +338,71 @@ namespace MavLink.Net.Extensions
 
             SendMsg(MAVLINK_MSG_ID.SET_MODE, cmd);
         }
+
+        /// <summary>
+        /// sets the mode and waits for the ack asynchronously
+        /// </summary>
+        /// <param name="mode"></param>
+        /// <param name="timeout"></param>
+        /// <returns></returns>
+        public Task<MAV_RESULT> SetModeAsync(ArduModes mode, int timeout = 2000)
+        {
+            var modeAck = SetModeAck(timeout);
+
+            SetMode(mode);
+
+            return modeAck;
+        }
+
+        
+
+        public override async Task<bool> LaunchAsync(uint alt = 3)
+        {
+            //**TODO: do we need to provide more insight into which step failed via return type?
+
+            //**Note: for this to work w/o RC override being sent, must diable RC safety check in params.
+
+            //**TODO: check that current state is safe!?
+            //**TODO: confirm mission has waypoint 0 = home && waypoint 1 == "takeoff" cmd set.
+
+
+            bool launched = false;
+
+            var modeAck = await SetModeAsync(ArduModes.Loiter).ConfigureAwait(false);
+
+            // check correct mode state
+            if (launched = modeAck != MAV_RESULT.ACCEPTED)
+                return launched;
+
+            var armResult = await ArmMotors().ConfigureAwait(false);
+
+            launched = armResult == MAV_RESULT.ACCEPTED;
+
+            if (launched)
+            {
+                // if reached here, then AP is ready to enter Auto mode
+                //this delay is needed, or ArduP rejects the last mode change...
+                await Task.Delay(100).ConfigureAwait(false);
+
+                //confirm mode change again
+                launched = (await SetModeAsync(ArduModes.Auto)) == MAV_RESULT.ACCEPTED;
+            }
+
+            return launched;
+        }
+
+        //protected override Task<bool> MissionCountAck(MAV_MISSION_TYPE missionType, int timeout = 1500)
+        //{
+        //    //this isn't 100%, since new APM can sitll use 1.0...
+        //    if(MavlinkWireVersion == MavlinkWireVersion.Mavlink20)
+        //    {
+        //        return base.MissionCountAck(missionType, timeout);
+        //    }
+        //    else
+        //    {
+        //        //older APM doesn't ack.
+        //        return Task.Delay(100).ContinueWith(t => true);//.FromResult(true);
+        //    }
+        //}
     }
 }

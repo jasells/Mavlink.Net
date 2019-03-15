@@ -35,7 +35,30 @@ namespace MavLink.Net.Extensions
         /// <summary>
         /// true if motors have been armed.
         /// </summary>
-        public bool Armed { get; protected set; }
+        public bool Armed
+        {
+            get => myArmedState ;
+
+            protected set
+            {
+                if (myArmedState != value)
+                    ArmedStateChanged?.Invoke(this, myArmedState = value);
+            }
+        }
+        private bool myArmedState = false;
+
+        //**TODO: refactor needed: Armed prop belongs on linkman, not controller.  Controller base class needs
+        //to move into Core so it can interact internally with linkMan for this (otherwise, linkman can't know what context of ack)?
+
+        //possibly we need to refactor to NotifyPropchanged?
+
+        public event EventHandler<bool> ArmedStateChanged;
+
+        public IObservable<System.Reactive.EventPattern<bool>> ArmedStateChangeRx
+        {
+            get; private set;
+        }
+
         public bool TMstreamEnabled { get; private set; }
 
         /// <summary>
@@ -57,8 +80,6 @@ namespace MavLink.Net.Extensions
         private volatile int sleepTime = 50;
         public MavLinkManager LinkManager { get { return myLinkMan; } }
         protected MavLinkManager myLinkMan;
-        //protected ManualResetEvent sendBlocker;
-        protected AutoResetEvent missionAckAre;
         protected System.IO.Stream myWriteStream;
 
         /// <summary>
@@ -186,20 +207,31 @@ namespace MavLink.Net.Extensions
                     var p = (e as MavLink.Net.Core.Parameter);// new MavLink.Net.Core.Parameter(e.MavLinkMessage);
                     //var p = new MavLink.Net.Core.Parameter(e.MavLinkMessage);
 
-                    if (p.Name.Contains("STAT_RUNTIME"))
-                    {
-                        float t = p.RawVal;
-                    }
+                    //if (p.Name.Contains("STAT_RUNTIME"))
+                    //{
+                    //    float t = p.RawVal;
+                    //}
 
                     //see any params sent
                     Debug.WriteLine($"got Param { p.Name } index:[{ p.Index }] valType[{p.ParameterType}] rawval:[{p.RawVal}] nativeVal:[{p.Value}] paramCount:[{p.ParameterCount}]");
                 });
 
             MavlinkVersionHandshake();
+                                 
+            //wire up the Rx wrpper of the event
+            ArmedStateChangeRx = Observable.FromEventPattern<bool>(h => this.ArmedStateChanged += h,
+                                                                   h => this.ArmedStateChanged -= h);
 
-            //blocking by default
-            missionAckAre = new AutoResetEvent(false);
+            MissionRequestObserver = myLinkMan.MissionRequestRx
+                                            .Where(req => req.MissionType == MAV_MISSION_TYPE.MISSION)
+                                            .Subscribe(req =>
+                                            {
+                                                Debug.WriteLine($"mission item req: {req.MissionIndex}");
+
+                                                SendMissionItemUpdate(req.MissionIndex);
+                                            });
         }
+
 
         /// <summary>
         /// use the default name provided to requst the full parameter list from remote system
@@ -213,7 +245,7 @@ namespace MavLink.Net.Extensions
             }
             else
             {
-
+                throw new NotImplementedException();
             }
         }
 
@@ -493,52 +525,46 @@ namespace MavLink.Net.Extensions
         }
 
         private volatile MAV_STATE mySysState;
-        /// <summary>
-        /// watches the system state
-        /// </summary>
-        /// <param name="msg"></param>
-        //private void HeartBeatRx(MavlinkMsgEventArgs<mavlink_heartbeat_t> msg)
-        //{
-        //    mySysState = ((HeartbeatEventArgs)msg).system_status;
-        //}
-
 
 
 
         /// <summary>
-        /// launches from ground to give alt (m)
+        /// 
         /// </summary>
         /// <param name="alt"></param>
-        public virtual void Launch(uint alt = 3)
-        {
-            //<entry value="22" name="MAV_CMD_NAV_TAKEOFF">
-            //        <description>Takeoff from ground / hand</description>
-            //        <param index="1">Minimum pitch (if airspeed sensor present), desired pitch without sensor</param>
-            //        <param index="2">Empty</param>
-            //        <param index="3">Empty</param>
-            //        <param index="4">Yaw angle (if magnetometer present), ignored without magnetometer</param>
-            //        <param index="5">Latitude</param>
-            //        <param index="6">Longitude</param>
-            //        <param index="7">Altitude</param>
-            //   </entry>
-            mavlink_command_long_t cmd = new mavlink_command_long_t();
-            cmd.command = (ushort)MAV_CMD.TAKEOFF;
-            cmd.param7 = alt;
+        /// <returns></returns>
+        abstract public Task<bool> LaunchAsync(uint alt = 3);
 
-            Launch(cmd);
-        }
 
-        /// <summary>
-        /// Untested with anything other than 3DR IRis.  Iris doesn't support.
-        /// </summary>
-        /// <param name="cmd"></param>
-        protected void Launch(mavlink_command_long_t cmd)
-        {
-            cmd.target_component = rcSetVals.target_component;
-            cmd.target_system = rcSetVals.target_system;
+        //**TODO: refactor Launch so that there are 2x different methods:
+        // 1) Launch to a waypoint (enter Auto mode, follow a mission) waypoint is param
+        // 2) Launch into Loiter/Position Hold w/ alt input, using current position
+        // 3) ?? Do #2, change to stabilize/alt hold after launch?  a.k.a. manual-assist launch?
 
-            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
-        }
+
+
+        ///// <summary>
+        ///// launches from ground to given alt (m)
+        ///// </summary>
+        ///// <param name="alt"></param>
+        //public virtual void Launch(uint alt = 3)
+        //{
+        //    //<entry value="22" name="MAV_CMD_NAV_TAKEOFF">
+        //    //        <description>Takeoff from ground / hand</description>
+        //    //        <param index="1">Minimum pitch (if airspeed sensor present), desired pitch without sensor</param>
+        //    //        <param index="2">Empty</param>
+        //    //        <param index="3">Empty</param>
+        //    //        <param index="4">Yaw angle (if magnetometer present), ignored without magnetometer</param>
+        //    //        <param index="5">Latitude</param>
+        //    //        <param index="6">Longitude</param>
+        //    //        <param index="7">Altitude</param>
+        //    //   </entry>
+        //    mavlink_command_long_t cmd = new mavlink_command_long_t();
+        //    cmd.command = (ushort)MAV_CMD.TAKEOFF;
+        //    cmd.param7 = alt;
+
+        //    Launch(cmd);
+        //}
 
 
         private Task ReleaseTask;
@@ -793,22 +819,128 @@ namespace MavLink.Net.Extensions
         //    missionAckAre.Set();//unblock the waiting thread
         //}
 
+        /// <summary>
+        /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors (ardu pilot only?)
+        /// </summary>
+        /// <param name="arm">true to arm, false to disarm</param>
+        /// <returns></returns>
+        public virtual async Task<MAV_RESULT> ArmMotors(bool arm = true, int timeout = 2000)
+        {
+            //**TODO: see if we can't make this abstract and genric arm, override in PX4/Ardupilot with specifics?
+            MAV_CMD myCmdID = MAV_CMD.COMPONENT_ARM_DISARM;
+
+            //**TODo: refactor this into Async so we can look for ack!
+            var cmd = new mavlink_command_long_t();
+            cmd.command = (ushort)myCmdID;
+            cmd.param1 = BitConverter.GetBytes(arm)[0];
+            cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
+            cmd.target_system = rcSetVals.target_system;
+
+            //need timeout as param?
+            var ackResult = CommandAck(myCmdID);
+
+            SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+
+            var result = await ackResult.ConfigureAwait(false);
+
+            if (MAV_RESULT.ACCEPTED == result)
+            {
+                Armed = arm ? true : false;
+            }
+            //else no state change
+
+            return result;
+
+            //**TODO: make a topic for Armed state updates?
+        }
+
+        public virtual Task<MAV_RESULT> ArmSystem(bool arm = true)
+        {
+            return ArmMotors(arm);
+        }
+
+        /// <summary>
+        /// returns a task that completes when the ack to given command is Rx, or timeout.
+        /// </summary>
+        /// <param name="cmd"></param>
+        /// <param name="timeout"></param>
+        /// <returns></returns>
+        protected Task<MAV_RESULT> CommandAck(MAV_CMD cmd, int timeout = 2000)
+        {
+            return myLinkMan.CmdAckRx
+                            .ObserveOn(MavLink.Net.Core.Rx.SerialScheduler.DefaultScheduler)
+                            .Where(ack => ack.Command == cmd)
+                            .Take(1)
+                            .ToTask(new CancellationTokenSource(timeout).Token)
+                            .ContinueWith(t =>
+                            {
+                                if (!t.IsCanceled)//response rx
+                                {
+                                    return t.Result.Result;
+                                }
+                                else if(t.IsFaulted)
+                                {
+                                    throw t.Exception;
+                                }
+                                else //cancelled or timeout
+                                {
+                                    Debug.WriteLine($"{cmd} failed, task status: {t.Status} ");
+                                    return MAV_RESULT.FAILED;
+                                }
+                            });
+        }
+
+        protected Task<MAV_RESULT> SetModeAck(int timeout = 2000) => CommandAck(MAV_CMD.SET_MODE, timeout);
+        //{
+        //    return myLinkMan.CmdAckRx
+        //                    .ObserveOn(MavLink.Net.Core.Rx.SerialScheduler.DefaultScheduler)
+        //                    .Where(ack => ack.Command == MAV_CMD.SET_MODE)
+        //                    .Take(1)
+        //                    .ToTask(new CancellationTokenSource(timeout).Token)
+        //                    .ContinueWith(t =>
+        //                    {
+        //                        if (!t.IsCanceled)
+        //                        {
+        //                            return t.Result.Result;
+        //                        }
+        //                        else if (t.IsFaulted)
+        //                        {
+        //                            throw t.Exception;
+        //                        }
+        //                        else
+        //                        {
+        //                            return MAV_RESULT.FAILED;
+        //                        }
+        //                    });
+        //}
+
+        //protected async Task<MAV_RESULT> WaitForModeChangeAck()
+        //{
+
+        //}
+
+        //**TODO: this needs major refactor!  need a single method, async, that takes desired state
+        //arm/disarm  AND does safety checks! (esp for disarm)?
+
+        //**TODO  also need set/config safet check settings!
 
         /// <summary>
         /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors (ardu pilot only?)
         /// </summary>
-        public virtual void ArmMotors()
+        public virtual async void DisarmMotors()
         {
-            mavlink_command_long_t cmd = new mavlink_command_long_t();
-            cmd.command = (ushort)MAV_CMD.COMPONENT_ARM_DISARM;
-            cmd.param1 = BitConverter.GetBytes(true)[0];
-            cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
-            cmd.target_system = rcSetVals.target_system;
+            await ArmMotors(false).ConfigureAwait(false);
+
+            //mavlink_command_long_t cmd = new mavlink_command_long_t();
+            //cmd.command = (ushort)MAV_CMD.COMPONENT_ARM_DISARM;
+            //cmd.param1 = BitConverter.GetBytes(false)[0];
+            //cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
+            //cmd.target_system = rcSetVals.target_system;
 
 
-            SendMsg( MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+            //SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
 
-            Armed = true;
+            //Armed = false;
         }
 
         /// <summary>
@@ -823,6 +955,7 @@ namespace MavLink.Net.Extensions
 
             SendMsg( MAVLINK_MSG_ID.SET_MODE, cmd);
         }
+
 
         /// <summary>
         /// Set the "home" location (lat/lon)

@@ -555,6 +555,12 @@ ICAROUS_KINEMATIC_BANDS = 42001,
 	///<summary> Commands to be executed by the MAV. They can be executed on user request, or as part of a mission script. If the action is used in a mission, the parameter mapping to the waypoint/mission message is as follows: Param 1, Param 2, Param 3, Param 4, X: Param 5, Y:Param 6, Z:Param 7. This command list is similar what ARINC 424 is for commercial aircraft: A data format how to interpret waypoint/mission data. </summary>
 	public enum MAV_CMD: ushort
 	{
+        /// <summary>
+        /// Command ID sent in ACK to SET_MODE msg <see cref="mavlink_set_mode_t"/>
+        /// <para/> note: this enum meber added manually
+        /// </summary>
+		[Description("Command ID sent in ACK to SET_MODE msg.")]
+        SET_MODE = 11,
 			///<summary> Navigate to waypoint. |Hold time in decimal seconds. (ignored by fixed wing, time to stay at waypoint for rotary wing)| Acceptance radius in meters (if the sphere with this radius is hit, the waypoint counts as reached)| 0 to pass through the WP, if > 0 radius in meters to pass by WP. Positive value for clockwise orbit, negative value for counter-clockwise orbit. Allows trajectory control.| Desired yaw angle at waypoint (rotary wing). NaN for unchanged.| Latitude| Longitude| Altitude|  </summary>
 		[Description("Navigate to waypoint.")]
 		WAYPOINT=16, 

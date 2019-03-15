@@ -109,6 +109,9 @@ namespace MavLink.Net.Core
 
         public double Longitude { get => rawMsg.y / DegToInt; set => rawMsg.y = (int)(value * DegToInt); }
 
+        /// <summary>
+        /// meters (frame decides relative (from launch) or absolute (msl))
+        /// </summary>
         public float Altitude { get => rawMsg.z; set => rawMsg.z = value; }
 
         public AutoContinueModes Continuation
@@ -122,6 +125,9 @@ namespace MavLink.Net.Core
         /// </summary>
         public ushort MissionID { get => rawMsg.seq; set => rawMsg.seq = value; }
 
+        /// <summary>
+        /// default is <see cref="MAV_FRAME.GLOBAL_RELATIVE_ALT"/>
+        /// </summary>
         public MAV_FRAME CoordinateFrame
         {
             get => (MAV_FRAME)MavLinkMessage.frame;

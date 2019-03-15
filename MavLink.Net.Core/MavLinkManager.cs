@@ -339,6 +339,7 @@ namespace MavLink.Net.Core
             var win = packetStream.ObserveOn(Rx.SerialScheduler.DefaultScheduler)//TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
                                 .Subscribe(nextP =>
                                {
+                                   Debug.WriteLine($"seq#: {nextP.Sequence}");
                                    qualIsDirty = true;
                                    //Packet first = null;
                                    lock (packetWindow)

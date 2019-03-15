@@ -400,7 +400,7 @@ namespace MavLink.Net.Core
                 Debug.WriteLine($"sequence #: {packet.Sequence}");
 #endif
                 packetStream.OnNext(packet);
-                Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
+                //Debug.WriteLine($"{packet.MessageID}.{packet.Sequence}.OnNext complete");
 
                 //    if (packetBuff[3] == '3' && packetBuff[4] == 'D')
                 //    {

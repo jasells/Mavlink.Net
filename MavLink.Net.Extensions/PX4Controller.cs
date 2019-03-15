@@ -162,5 +162,30 @@ namespace MavLink.Net.Extensions
             //**TODO: need different armded state tracker, this one is used for motors?
             Armed = true;
         }
+
+
+        public override async Task<bool> LaunchAsync(uint alt = 3)
+        {
+            //**TODO: check that current state is safe!?
+
+            //SetMode(ArduModes.Loiter);
+
+            ////confirm mode state?
+
+            //await Task.Delay(50).ConfigureAwait(false);
+
+            //ArmMotors();
+
+            ////confirm arm ack
+
+            //await Task.Delay(50).ConfigureAwait(false);
+
+            ////confirm mission has waypoint 0 = home && waypoint 1 == "takeoff" cmd set.
+            //SetMode(ArduModes.Auto);
+
+            ////confirm mode change again?
+
+            return true;
+        }
     }
 }

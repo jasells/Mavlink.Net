@@ -18,21 +18,150 @@ namespace MavLink.Net.Extensions
 {
     public partial class MavController
     {
+        public System.Collections.Concurrent.ConcurrentDictionary<ushort, MissionItem> MissionUpdates { get; protected set; } 
+            = new System.Collections.Concurrent.ConcurrentDictionary<ushort, MissionItem>();
+
+        private IDisposable MissionRequestObserver;
+
+        public IReadOnlyList<MissionItem> Mission { get { return commandedMission.AsReadOnly(); } }
+        private List<MissionItem> commandedMission = new List<MissionItem>();
+
+        //**TODO: add a PullMission...
+
+
+        public void UpdateMissionItem(MissionItem item)
+        {
+            MissionUpdates[item.MissionID] = item;
+
+            short missionIndex = (short)item.MissionID;
+
+            var cmd = new mavlink_mission_write_partial_list_t()
+            {
+                target_component = ComponentID,
+                target_system = SystemID,
+                mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+                start_index = missionIndex,
+                end_index = missionIndex,
+            };
+
+            SendMsg(MAVLINK_MSG_ID.MISSION_WRITE_PARTIAL_LIST, cmd);
+        }
+
+        private async Task SendMissionItemUpdate(ushort missionIndex)
+        {
+            MissionItem item;
+
+            MissionUpdates.TryGetValue(missionIndex, out item);
+
+            if (item != null)
+            {
+                //item.Lattitude += .001;
+
+                var uploadAck = GetMissionUploadAckAsync(MAV_MISSION_TYPE.MISSION, 500);
+
+                SendMsg(MAVLINK_MSG_ID.MISSION_ITEM_INT, item.MavLinkMessage);
+
+                var result = await uploadAck.ConfigureAwait(false);
+
+                if (result.Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
+                {
+                    MissionItem item2;
+
+                    Debug.WriteLine($"updated waypoint: {item.MissionID}");
+
+                    //should we request the mission item to verify?
+
+                    //remove this one from the list
+                    MissionUpdates.TryRemove(item.MissionID, out item2);
+
+                    var index = MissionUpdates.Keys.FirstOrDefault();
+
+                    if (MissionUpdates.TryGetValue(index, out item2))
+                    {
+                        //do next item
+                        UpdateMissionItem(item2);
+                    }
+                }
+                else
+                {
+                    //? try again... how?  request remote item, or just send it again?
+                    Debug.WriteLine($"error update timed out:{result.TimedOut}");
+                }
+
+                //request item from remote to check sync?
+
+                //await Task.Delay(100).ConfigureAwait(false);
+
+                //ReqMissionItem(item);
+            }
+        }
+
+        private void ReqMissionItem(MissionItem item)
+        {
+            var req = new mavlink_mission_request_int_t()
+            {
+                mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+                seq = item.MissionID,
+                target_component = ComponentID,
+                target_system = SystemID,
+            };
+
+            SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_INT, req);
+        }
+
+        //add a token here, and then we can cancel, and restart if mission is updated again
+
+        virtual public async Task<bool> UpdateMission(IEnumerable<MissionItem> partialMission)
+        {
+            //check the mission to make sure only one type of missionis being upload (mission, fence, etc)
+            var mTypes = partialMission.Select(mItem => mItem.MissionType).Distinct();
+
+            if (mTypes.Count() > 1) throw new ArgumentOutOfRangeException($"only one {nameof(MissionItem.MissionType)} allowed when uploading mission. \n Upload differenet {nameof(MissionItem.MissionType)}s seperately");
+
+            var missionType = mTypes.First();
+
+            int start = partialMission.Min(item => item.MissionID);
+
+            var cmd = new mavlink_mission_write_partial_list_t()
+            {
+                target_component = ComponentID,
+                target_system = SystemID,
+                mission_type = (byte)missionType,
+                start_index = (short)partialMission.Min(item => item.MissionID),
+                end_index = (short)partialMission.Max(item => item.MissionID),
+            };
+
+            //var itemReq = myLinkMan.MissionRequestRx
+            //                        .Where(req => req.MissionType == missionType)
+            //                        .Subscribe(req =>
+            //                       {
+            //                           Debug.WriteLine($"mission req: {req.MissionIndex}");
+            //                       });
+
+            foreach (var item in partialMission)
+                MissionUpdates[item.MissionID] = item;
+
+            SendMsg(MAVLINK_MSG_ID.MISSION_WRITE_PARTIAL_LIST, cmd);
+
+            return true;
+        }
 
         /// <summary>
-        /// uploads all waypoints currently defined in <seealso cref=""/>
+        /// uploads an entire mission waypoint set (do this only pre-launch)
         /// </summary>
         /// <param name="waypointCount"></param>
         /// <returns></returns>
-        virtual public async Task<MissionAckEventArgs> UploadMission(IEnumerable<MissionItem> mission)
+        virtual public async Task<MissionAckEventArgs> UploadMission(IEnumerable<MissionItem> mission, int retries = 3)
         {
+            commandedMission.Clear();
+            commandedMission.AddRange(mission);
+
             //check the mission to make sure only one type of missionis being upload (mission, fence, etc)
             var mTypes = mission.Select(mItem => mItem.MissionType).Distinct();
 
             if (mTypes.Count() > 1) throw new ArgumentOutOfRangeException($"only one {nameof(MissionItem.MissionType)} allowed when uploading mission. \n Upload differenet {nameof(MissionItem.MissionType)}s seperately");
 
             var missionType = mTypes.First();
-
 
             var countMsg = new mavlink_mission_count_t
             {
@@ -42,62 +171,60 @@ namespace MavLink.Net.Extensions
                 mission_type = (byte)missionType,
             };
 
-
             int timeout = 1500;
             bool ready = false;
+            int tryCount = 0;
 
             do
             {
-                //watch for response to count msg (remote sys is ready)
-                var countAck = myLinkMan
-                    .MissionRequestRx
-                    .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-                    .Where(m => m.MissionType == missionType)
-                    .Take(1)
-                    .ToTask(new CancellationTokenSource(timeout).Token)
-                    .ContinueWith(t =>
-                    {
-                        if (!t.IsCanceled)
-                            ready = (t.IsCompleted && t.Result != null);
-                        else
-                            ready = false;
-                    });
+                var countAck = MissionCountAck(missionType, timeout);
 
                 //tell remote sys hoy many waypoints we're about to send...
                 SendMsg(MAVLINK_MSG_ID.MISSION_COUNT, countMsg);
 
                 //await to make sure count was Rc remotely before we send...
-                await countAck.ConfigureAwait(false);
+                //older ardupilot may not send this?
+                ready = await countAck.ConfigureAwait(false);
 
-            } while (!ready);
+                ++tryCount;
+            } while (!ready && tryCount < retries);
 
             var result = GetMissionUploadAckAsync(missionType, timeout*3);
 
-            ////ardupilot also send this afer ack...
-            //var ackT = myLinkMan.StatusTextRx
-            //    .Where(m => m.StatusTxt.ToLower().Contains("flight plan"))
-            //    .Take(1)
-            //    .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-            //    .ToTask(new CancellationTokenSource(timeout).Token)
-            //    .ContinueWith(t =>
-            //    {
-            //        if (t.Status == TaskStatus.RanToCompletion)
-            //        //&& t.Result.StatusTxt.Equals("flight plan received"))
-            //        {
-            //            accepted = true;
-
-            //            Debug.WriteLine($"mission upload ack: {t.Result.StatusTxt}");
-            //        }
-            //    });
+            await Task.Delay(20);
 
             foreach (var item in mission)
             {
+                await Task.Delay(10);
                 SendMsg(MAVLINK_MSG_ID.MISSION_ITEM_INT, item.MavLinkMessage);
             }
 
-            EndMissionUpload(missionType);
+            //EndMissionUpload(missionType);
 
             return await result.ConfigureAwait(false);
+        }
+
+        virtual protected async Task<bool> MissionCountAck(MAV_MISSION_TYPE missionType, int timeout = 1500)
+        {
+            bool ready = false;
+
+            var countAck = myLinkMan
+                            .MissionRequestRx
+                            .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
+                            .Where(m => m.MissionType == missionType)
+                            .Take(1)
+                            .ToTask(new CancellationTokenSource(timeout).Token)
+                            .ContinueWith(t =>
+                            {
+                                if (!t.IsCanceled)
+                                    ready = (t.IsCompleted && t.Result != null);
+                                else
+                                    ready = false;
+                            });
+
+            await countAck.ConfigureAwait(false);
+
+            return ready;
         }
 
         protected Task<MissionAckEventArgs> GetMissionUploadAckAsync(MAV_MISSION_TYPE missionType, int timeout)
@@ -123,7 +250,7 @@ namespace MavLink.Net.Extensions
         /// <param name="missionType"></param>
         private void EndMissionUpload(MAV_MISSION_TYPE missionType)
         {
-            var end = new MissionAckEventArgs(MavlinkWireVersion.Mavlink20)
+            var end = new MissionAckEventArgs(MavlinkWireVersion)
             {
                 ComponentID = ComponentID,
                 SystemID = SystemID,
@@ -286,7 +413,9 @@ namespace MavLink.Net.Extensions
 
             do
             {
-                SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_LIST, cmd, 3);
+                SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_LIST, cmd);
+                SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_LIST, cmd);
+                SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_LIST, cmd);
 
                 var mCount = myLinkMan.MissionCountRx.ObserveOn(TaskPoolScheduler.Default)
                                         .Take(1)

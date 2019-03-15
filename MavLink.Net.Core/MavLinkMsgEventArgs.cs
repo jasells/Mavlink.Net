@@ -534,17 +534,18 @@ namespace MavLink.Net.Core
         /// <summary>
         /// MavLink specified fix-type for gps.
         /// </summary>
-        public enum GpsFixType : byte
-        {
-            NoFix = 0,
-            NoFix1 = 1,
-            Fix2D = 2,
-            Fix3D = 3
-        }
+        //public enum GpsFixType : byte
+        //{
+        //    NoFix = 0,
+        //    NoFix1 = 1,
+        //    Fix2D = 2,
+        //    Fix3D = 3
+        //}
+
 
         public GpsRawIntEventArgs( )
             : base(new mavlink_gps_raw_int_t(), MAVLINK_MSG_ID.GPS_RAW_INT, null)
-        { } 
+        {  } 
 
         public GpsRawIntEventArgs(mavlink_gps_raw_int_t gps, Packet packet)
             : base(gps, MAVLINK_MSG_ID.GPS_RAW_INT , packet)
@@ -560,7 +561,7 @@ namespace MavLink.Net.Core
         /// <summary>
         /// position fix quality
         /// </summary>
-        public GpsFixType Fix { get { return (GpsFixType)MavLinkMessage.fix_type; } }
+        public GPS_FIX_TYPE Fix { get { return (GPS_FIX_TYPE)MavLinkMessage.fix_type; } }
 
         /// <summary> Timestamp (microseconds since UNIX epoch or microseconds since system boot) </summary>
         public UInt64 time_usec { get { return MavLinkMessage.time_usec; } }

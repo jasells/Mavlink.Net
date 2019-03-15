@@ -50,12 +50,6 @@ namespace MavTesting
             throttleControl1.ThrottleChanged += tbThrottle_ValueChanged;
             throttleControl1.ModeChanged += throttleControl1_ModeChanged;
             
-            //NOTE: to re-enable DDS, change properties of the DDS code files back to compile
-#if DDS
-            btnDDS.Enabled = true;
-#else
-            btnDDS.Enabled = false;
-#endif
 
             // defaults -
             tb_server_address.Text = "127.0.0.1";
@@ -83,14 +77,20 @@ namespace MavTesting
 
             if (myLinkMan == null)
             myLinkMan = new MavLinkManager();
-            
-            var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("mavlink");
-            //var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("aerocore");
+
+            //var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("mavlink");
+            ////var sock = await new MavLink.Net.Extensions.TcpSikRadioClient().OpenSocketAsync("aerocore");
+
+            //var downlinkStream = uplinkStream = sock.GetStream();
+
+            var mavClient = new MavLink.Net.Extensions.MavProxy.UdpClient();
+            uplinkStream = mavClient.WriteStream;
+            var downlinkStream = mavClient.OpenPort();
 
             //use default of SystemID = 1, Component = 1 (Component = 1 is Autopilot)
             //to hot-restart, we need to dispose of the decoder, and then the socket?
             //Should probably make a helper in the extensions lib to do this?
-            myLinkMan.ObservePackets(new PacketDecoder( uplinkStream = sock.GetStream()));
+            myLinkMan.ObservePackets(new PacketDecoder( downlinkStream ));
 
             SetupEventHandlers();
         }
@@ -404,6 +404,7 @@ namespace MavTesting
             //else
             {
                 CmdAckEventArgs ack = ((CmdAckEventArgs)msg);
+
                 string cmdStr = ((ushort)ack.Command == 11 ? MAVLINK_MSG_ID.SET_MODE.ToString() : ack.Command.ToString());
                 txtMsg.AppendText($"CMD {cmdStr} ack rx with value: {ack.Result }\r\n");
                 System.Diagnostics.Debug.WriteLine($" cmd event sequence: {msg.SequenceNum}");
@@ -494,7 +495,7 @@ namespace MavTesting
                 pgdHeartBeat.Refresh();
 
                 //**TODO: create correct controller type.... PX4/ArduPilot
-                if (myMavCtl == null && !DDSmode)
+                if (myMavCtl == null)
                 {
                     currentAP = msg.Autopilot;
 
@@ -513,6 +514,17 @@ namespace MavTesting
                     });
 
                     Task.Run(() => myMavCtl.RequestAutoPilotVersion());
+
+                    //sub to ArmedState changes
+                    myMavCtl.ArmedStateChangeRx
+                            .ObserveOn(this)
+                            .Subscribe(armedSateChange =>
+                            {
+                                if (armedSateChange.EventArgs)
+                                    btnArm.Text = "Disarm Motors";
+                                else
+                                    btnArm.Text = "Arm Motors";
+                            });
                 }
 
                 //txtMsg.AppendText("Link qual : "+myLinkMan.LinkQuality+"\r\n");
@@ -662,7 +674,7 @@ namespace MavTesting
                 myMavCtl.Throttle = (ushort)throttleControl1.ThrottleValue;
         }
 
-        void throttleControl1_ModeChanged(ThrottleControl sender, RcModes mode)
+        async void throttleControl1_ModeChanged(ThrottleControl sender, RcModes mode)
         {
             if (myMavCtl == null)
                 return;
@@ -674,7 +686,7 @@ namespace MavTesting
 
             if (arduCtl != null)
             {
-                arduCtl.SetMode(mode.ToArduMode());
+                await arduCtl.SetModeAsync(mode.ToArduMode());
             }
             else //assume PX4
             {
@@ -687,81 +699,34 @@ namespace MavTesting
 
         DateTime armedTimeOut;
         //bool armed = false;
-        private void btnArm_Click(object sender, EventArgs e)
+        private async void btnArm_Click(object sender, EventArgs e)
         {
-            ////cur = Cursor;
-            ////Cursor = Cursors.WaitCursor;
-            //UseWaitCursor = true;
 
-            //if (myMavCtl != null)
+            //var cur = Cursor;
+            //Cursor = Cursors.WaitCursor;
+            UseWaitCursor = true;
+
+            //if (!myMavCtl.Armed)
             //{
-            //    btnThrottleCtl.Enabled = false;
-            //    btnArm.Enabled = false;
+            //    await myMavCtl.ArmMotors();
 
-            //    myMavCtl.ArmedStatusChanged += ArmedHandler;
-
-            //    armedTimeOut = DateTime.Now;
-            //    //armed = false;
-            //    myMavCtl.ArmIris();
+            //    //btnArm.Text = "Disarm Motors";
+            //}
+            //else
+            //{
+            //    myMavCtl.DisarmMotors();
+            //    //btnArm.Text = "Arm Motors";
             //}
 
-            //if (myMavCtl != null && myMavCtl.Armed)
-            //{
-            //    UseWaitCursor = false;
-            //    btnThrottleCtl.Enabled = true;
-            //    btnArm.Enabled = true;
-            //}
+            await myMavCtl.ArmMotors(!myMavCtl.Armed);
 
-            myMavCtl.ArmMotors();
+            //**TODO: roll these into a single method API
             (myMavCtl as PX4Controller)?.ArmAutoPilot();
+
+            UseWaitCursor = false;
+            //Cursor = cur;//reset the cursor
         }
 
-        //private void btnSetMode_Click(object sender, EventArgs e)
-        //{
-        //    if(myMavCtl != null)
-        //    {
-        //        if (rdoStabilze.Checked)
-        //            myMavCtl.Mode = IrisController.FlightMode.Stabilize;
-        //        else if (rdoRTL.Checked)
-        //            myMavCtl.Mode = IrisController.FlightMode.RTL;
-        //        else if (rdoLtr.Checked)
-        //            myMavCtl.Mode = IrisController.FlightMode.Loiter;
-        //        else if (rdoAuto.Checked)
-        //            myMavCtl.Mode = IrisController.FlightMode.Auto;
-        //    }
-        //}
-
-        private bool DDSmode;
-        //NOTE: to re-enable DDS, change properties of the DDS code files back to compile
-#if DDS
-
-        private DdsMavSrvTest pubfrm;
-#endif
-        private void btnDDS_Click(object sender, EventArgs e)
-        {
-#if DDS
-
-            DDSmode = true;
-            //if (myMavCtl != null)
-            //    myMavCtl.Dispose();
-
-            //pub the DDS service.
-            if (pubfrm == null || pubfrm.IsDisposed)
-            {
-                if (myMavCtl == null)
-                    return;//don't start dds until we're connected.
-
-                pubfrm = new DdsMavSrvTest(myMavCtl);
-                pubfrm.Show();
-            }
-
-            //DDScontrolTest ddsGui = new DDScontrolTest();
-            //ddsGui.Show();
-
-            //DdsSubTestForm ddsSubGui = new DdsSubTestForm();
-            //ddsSubGui.Show();
-#endif
-        }
 
         private void btnForceRelease_Click(object sender, EventArgs e)
         {
@@ -769,9 +734,19 @@ namespace MavTesting
                 myMavCtl.ReleaseControlAsync();
         }
 
-        private void btnLaunch_Click(object sender, EventArgs e)
+        private async void btnLaunch_Click(object sender, EventArgs e)
         {
-            myMavCtl.Launch();
+            //figure out the launch seq
+
+            await myMavCtl.LaunchAsync();
+
+            //var ardu = (myMavCtl as ArduPilotController);
+
+            //ardu.SetMode(ArduModes.Loiter);
+
+            //myMavCtl.ArmMotors();
+
+            //ardu.SetMode(ArduModes.Auto);
         }
 
         private void btn_connect_Click(object sender, EventArgs e)
@@ -780,6 +755,60 @@ namespace MavTesting
             //tb_port.Text = "11000";
 
             StartMavLinkManager(tb_server_address.Text, tb_port.Text);
+        }
+
+        private async void button2_Click_1(object sender, EventArgs e)
+        {
+            //let's upload a mission
+            var misn = new List<MavLink.Net.Core.MissionItem>();
+            byte seq = 0;
+
+            //home: need to get current position?
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            {
+                Altitude = 4,
+                //Command = MAV_CMD.TAKEOFF,
+                Lattitude = 34.8210964,
+                Longitude = -86.9060880,
+                MissionID = seq++,
+            });
+
+            //launch
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            {
+                Altitude = 4,
+                Command = MAV_CMD.TAKEOFF,
+                Lattitude = 34.8210964,
+                Longitude = -86.9060880,
+                MissionID = seq++,
+            });
+
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            {
+                Altitude = 4,
+                Lattitude = 34.8207970,
+                Longitude = -86.9060826,
+                MissionID = seq++,
+            });
+
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            {
+                Altitude = 4,
+                Lattitude = 34.8206164,
+                Longitude = -86.9065064,
+                MissionID = seq++,
+            });
+
+            var result = await myMavCtl.UpdateMission(misn.Where(item => item.MissionID > 1));
+
+            //var up = await myMavCtl.UploadMission(misn);
+
+            //System.Diagnostics.Debug.WriteLine($"mission upload result: {up.Result}");
+        }
+
+        private void btnLand_Click(object sender, EventArgs e)
+        {
+            (myMavCtl as ArduPilotController)?.SetMode(ArduModes.Land);
         }
     }
 }
