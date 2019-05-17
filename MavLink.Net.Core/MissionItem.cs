@@ -109,6 +109,10 @@ namespace MavLink.Net.Core
 
         public double Longitude { get => rawMsg.y / DegToInt; set => rawMsg.y = (int)(value * DegToInt); }
 
+        public byte TargetSystem { get => rawMsg.target_system; set => rawMsg.target_system = value; }
+
+        public MAV_COMPONENT TargetComponent { get => (MAV_COMPONENT)rawMsg.target_component; set => rawMsg.target_component = (byte)value; }
+
         /// <summary>
         /// meters (frame decides relative (from launch) or absolute (msl))
         /// </summary>

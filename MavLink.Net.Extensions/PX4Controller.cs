@@ -15,7 +15,7 @@ using Debug = System.Diagnostics.Debug;
 
 namespace MavLink.Net.Extensions
 {
-    public class PX4Controller : MavController
+    public partial class PX4Controller : MavController
     {
         public PX4Controller(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
                 : base(writeStream, myLinkMan, SystemID, ComponentID)

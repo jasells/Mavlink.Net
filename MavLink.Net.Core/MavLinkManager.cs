@@ -93,6 +93,10 @@ namespace MavLink.Net.Core
         Rx.MavlinkSubject<GpsRawIntEventArgs> RawGpsUpdates;
         Rx.MavlinkSubject<MissionAckEventArgs> MissionAcks;
         Rx.MavlinkSubject<MissionRequestEventArgs> MissionReqs;
+        /// <summary>
+        /// PX4 sends <see cref="MAVLINK_MSG_ID.MISSION_REQUEST_INT"/> while other may send <see cref="MAVLINK_MSG_ID.MISSION_REQUEST"/>
+        /// </summary>
+        Rx.MavlinkSubject<MissionRequestEventArgs> MissionReqInt;
         Rx.MavlinkSubject<MissionItem> MissionItems;
         Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_current_t>> CurrentMissionItems;
         Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_count_t>> MissionCount;
@@ -129,7 +133,13 @@ namespace MavLink.Net.Core
         /// </summary>
         public IObservable<MissionAckEventArgs> MissionAckRx { get => this.MissionAcks.Stream; }
 
-        public IObservable<MissionRequestEventArgs> MissionRequestRx { get => this.MissionReqs.Stream; }
+        /// <summary>
+        /// merges both types <see cref="MAVLINK_MSG_ID.MISSION_REQUEST_INT"/> and <see cref="MAVLINK_MSG_ID.MISSION_REQUEST"/> of requests into a single stream internally
+        /// <para>
+        ///  consumers for particular AP's should know which response type to give.
+        /// </para>
+        /// </summary>
+        public IObservable<MissionRequestEventArgs> MissionRequestRx { get => Observable.Merge(MissionReqs.Stream, MissionReqInt.Stream); }
 
         public IObservable<MissionItem> MissionItemsRx { get => this.MissionItems.Stream; }
 
@@ -228,6 +238,8 @@ namespace MavLink.Net.Core
 
             MissionReqs = new Rx.MavlinkSubject<MissionRequestEventArgs>(MAVLINK_MSG_ID.MISSION_REQUEST);
 
+            MissionReqInt = new Rx.MavlinkSubject<MissionRequestEventArgs>(MAVLINK_MSG_ID.MISSION_REQUEST_INT);
+
             MissionItems = new Rx.MavlinkSubject<MissionItem>(MAVLINK_MSG_ID.MISSION_ITEM_INT);
 
             MissionCount = new Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_mission_count_t>>(MAVLINK_MSG_ID.MISSION_COUNT);
@@ -324,6 +336,7 @@ namespace MavLink.Net.Core
             CmdAks.ObservePackets(packetStream, p => new CmdAckEventArgs(p), SystemID);
             MissionAcks.ObservePackets(packetStream, p => new MissionAckEventArgs(p), SystemID);
             MissionReqs.ObservePackets(packetStream, p => new MissionRequestEventArgs(p), SystemID);
+            MissionReqInt.ObservePackets(packetStream, p => new MissionRequestEventArgs(p), SystemID);
             MissionItems.ObservePackets(packetStream, p => new MissionItem(p), SystemID);
             MissionCount.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_mission_count_t>(p), SystemID);
             RawGpsUpdates.ObservePackets(packetStream, p => new GpsRawIntEventArgs(p), SystemID);
@@ -334,12 +347,13 @@ namespace MavLink.Net.Core
             SensorOffsetUpdates.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_sensor_offsets_t>(p), SystemID);
             ScaledImuUpdates.ObservePackets(packetStream, p => new ScaledIMUEventArgs(p), SystemID);
 
+
             packetWindow = new LinkedList<byte>();
 
             var win = packetStream.ObserveOn(Rx.SerialScheduler.DefaultScheduler)//TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
                                 .Subscribe(nextP =>
                                {
-                                   Debug.WriteLine($"seq#: {nextP.Sequence}");
+                                   //Debug.WriteLine($"seq#: {nextP.Sequence}");
                                    qualIsDirty = true;
                                    //Packet first = null;
                                    lock (packetWindow)

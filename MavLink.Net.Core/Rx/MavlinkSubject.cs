@@ -41,7 +41,7 @@ namespace MavLink.Net.Core.Rx
         //new EventLoopScheduler()).Value;
         //NewThreadScheduler.Default.AsLongRunning() as IScheduler).Value;
 
-        public IObservable<T> Stream => Subject;
+        public IObservable<T> Stream => Subject.AsObservable();
 
         private void OnNextPacket(Packet p)
         {

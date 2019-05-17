@@ -759,56 +759,109 @@ namespace MavTesting
 
         private async void button2_Click_1(object sender, EventArgs e)
         {
+            //var res = await myMavCtl.ClearMission();
+            //return;
+
+
             //let's upload a mission
             var misn = new List<MavLink.Net.Core.MissionItem>();
             byte seq = 0;
 
             //home: need to get current position?
-            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
-            {
-                Altitude = 4,
-                //Command = MAV_CMD.TAKEOFF,
-                Lattitude = 34.8210964,
-                Longitude = -86.9060880,
-                MissionID = seq++,
-            });
-
-            //launch
+            ////misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            ////{
+            ////    Altitude = 4,
+            ////    //Command = MAV_CMD.TAKEOFF,
+            ////    Lattitude = 34.8210964,
+            ////    Longitude = -86.9060880,
+            ////    MissionID = seq++,
+            ////});
+            ///
+            //PX4
             misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
             {
                 Altitude = 4,
                 Command = MAV_CMD.TAKEOFF,
-                Lattitude = 34.8210964,
-                Longitude = -86.9060880,
+                Lattitude = 34.6446479,
+                Longitude = -86.6425180,
                 MissionID = seq++,
+                Continuation = AutoContinueModes.Yes,
             });
 
             misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
             {
                 Altitude = 4,
-                Lattitude = 34.8207970,
-                Longitude = -86.9060826,
+                Lattitude = 34.6440477,
+                Longitude = -86.6427755,
                 MissionID = seq++,
+                Continuation = AutoContinueModes.Yes,
             });
 
             misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
             {
                 Altitude = 4,
-                Lattitude = 34.8206164,
-                Longitude = -86.9065064,
+                Lattitude = 34.6435181,
+                Longitude = -86.6432047,
                 MissionID = seq++,
+                Continuation = AutoContinueModes.Yes,
             });
 
-            var result = await myMavCtl.UpdateMission(misn.Where(item => item.MissionID > 1));
+            ////launch
+            //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            //{
+            //    Altitude = 4,
+            //    Command = MAV_CMD.TAKEOFF,
+            //    Lattitude = 34.8210964,
+            //    Longitude = -86.9060880,
+            //    MissionID = seq++,
+            //});
 
-            //var up = await myMavCtl.UploadMission(misn);
+            //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            //{
+            //    Altitude = 4,
+            //    Lattitude = 34.8207970,
+            //    Longitude = -86.9060826,
+            //    MissionID = seq++,
+            //});
 
-            //System.Diagnostics.Debug.WriteLine($"mission upload result: {up.Result}");
+            //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            //{
+            //    Altitude = 4,
+            //    Lattitude = 34.8206164,
+            //    Longitude = -86.9065064,
+            //    MissionID = seq++,
+            //    Continuation = AutoContinueModes.Yes,
+            //});
+
+            //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            //{
+            //    Altitude = 4,
+            //    Lattitude = 34.8210513,
+            //    Longitude = -86.9062288,
+            //    MissionID = seq++,
+            //    Command = MAV_CMD.LAND,
+            //});
+
+            //var result = await myMavCtl.UpdateMission(misn.Where(item => item.MissionID > 1));
+
+            var up = await myMavCtl.UploadMission(misn);
+
+            System.Diagnostics.Debug.WriteLine($"mission upload result: {up.Result}");
+
+           // myLinkMan.MissionReqInt.Stream.Subscribe(args =>
+           //{
+           //    var a = args.MessageID;
+           //});
         }
 
         private void btnLand_Click(object sender, EventArgs e)
         {
             (myMavCtl as ArduPilotController)?.SetMode(ArduModes.Land);
+
+            (myMavCtl as PX4Controller)?.NavTo(1);
+            
+            // **TODO: for PX4... maybe force land @ current location take GPS and push new mission?
+            //(myMavCtl as PX4Controller)?.SetMode();
         }
     }
 }

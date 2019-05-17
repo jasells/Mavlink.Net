@@ -18,19 +18,34 @@ namespace MavLink.Net.Extensions
 {
     public partial class MavController
     {
+        #region nested types
+        /// <summary>
+        /// provides Response to MissionItemRequests sent
+        /// </summary>
+        public class MissionItemRes
+        {
+            public MissionItem Item;
+            public ushort MissionID;
+            public bool Successful = true;
+
+        }
+
+        #endregion
+
         public System.Collections.Concurrent.ConcurrentDictionary<ushort, MissionItem> MissionUpdates { get; protected set; } 
             = new System.Collections.Concurrent.ConcurrentDictionary<ushort, MissionItem>();
 
         private IDisposable MissionRequestObserver;
 
         public IReadOnlyList<MissionItem> Mission { get { return commandedMission.AsReadOnly(); } }
-        private List<MissionItem> commandedMission = new List<MissionItem>();
+        protected List<MissionItem> commandedMission = new List<MissionItem>();
 
-        //**TODO: add a PullMission...
-
+        //**TODO: remove either commandMission or missionUpdates
 
         public void UpdateMissionItem(MissionItem item)
         {
+            Debug.WriteLine($"entering {nameof(UpdateMissionItem)}, item ID: {item.MissionID}");
+
             MissionUpdates[item.MissionID] = item;
 
             short missionIndex = (short)item.MissionID;
@@ -57,42 +72,50 @@ namespace MavLink.Net.Extensions
             {
                 //item.Lattitude += .001;
 
-                var uploadAck = GetMissionUploadAckAsync(MAV_MISSION_TYPE.MISSION, 500);
+                //var uploadAck = GetMissionUploadAckAsync(MAV_MISSION_TYPE.MISSION, 500);
+
+                //**TODO: this is needed for PX4... need to test with Ardupilot.
+                item.TargetSystem = SystemID;
+                item.TargetComponent = MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER;
 
                 SendMsg(MAVLINK_MSG_ID.MISSION_ITEM_INT, item.MavLinkMessage);
 
-                var result = await uploadAck.ConfigureAwait(false);
+                //var result = await uploadAck.ConfigureAwait(false);
 
-                if (result.Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
-                {
-                    MissionItem item2;
+                //if (result.Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
+                //{
+                //    MissionItem item2;
 
                     Debug.WriteLine($"updated waypoint: {item.MissionID}");
 
-                    //should we request the mission item to verify?
+                //    //should we request the mission item to verify?
 
-                    //remove this one from the list
-                    MissionUpdates.TryRemove(item.MissionID, out item2);
+                //    // remove this one from the list
+                //    ////MissionUpdates.TryRemove(item.MissionID, out item2);
 
-                    var index = MissionUpdates.Keys.FirstOrDefault();
+                //    var index = MissionUpdates.Keys.FirstOrDefault();
 
-                    if (MissionUpdates.TryGetValue(index, out item2))
-                    {
-                        //do next item
-                        UpdateMissionItem(item2);
-                    }
-                }
-                else
-                {
-                    //? try again... how?  request remote item, or just send it again?
-                    Debug.WriteLine($"error update timed out:{result.TimedOut}");
-                }
+                //    if (MissionUpdates.TryGetValue(index, out item2))
+                //    {
+                //        //do next item
+                //        UpdateMissionItem(item2);
+                //    }
+                //}
+                //else
+                //{
+                //    //? try again... how?  request remote item, or just send it again?
+                //    Debug.WriteLine($"error update timed out:{result.TimedOut}");
+                //}
 
                 //request item from remote to check sync?
 
                 //await Task.Delay(100).ConfigureAwait(false);
 
                 //ReqMissionItem(item);
+            }
+            else
+            {
+                Debug.WriteLine($"{nameof(MissionItem)}.{nameof(MissionItem.MissionID)} = {missionIndex} not found in {nameof(MissionUpdates)}");
             }
         }
 
@@ -111,6 +134,11 @@ namespace MavLink.Net.Extensions
 
         //add a token here, and then we can cancel, and restart if mission is updated again
 
+        /// <summary>
+        /// Not supported by PX4!  **TODO: move to ArduPilot code?
+        /// </summary>
+        /// <param name="partialMission"></param>
+        /// <returns></returns>
         virtual public async Task<bool> UpdateMission(IEnumerable<MissionItem> partialMission)
         {
             //check the mission to make sure only one type of missionis being upload (mission, fence, etc)
@@ -121,6 +149,8 @@ namespace MavLink.Net.Extensions
             var missionType = mTypes.First();
 
             int start = partialMission.Min(item => item.MissionID);
+
+            // this cmd is not supported by PX4!!
 
             var cmd = new mavlink_mission_write_partial_list_t()
             {
@@ -146,8 +176,10 @@ namespace MavLink.Net.Extensions
             return true;
         }
 
+        #region intial mission upload has AP specific impls!  needs refactor
         /// <summary>
-        /// uploads an entire mission waypoint set (do this only pre-launch)
+        /// uploads an entire mission waypoint set (do this only pre-launch)<para/>
+        /// appearently, this is ArduPilot only impl. PX4 requests the items from remote side after ground tells it how many
         /// </summary>
         /// <param name="waypointCount"></param>
         /// <returns></returns>
@@ -156,40 +188,24 @@ namespace MavLink.Net.Extensions
             commandedMission.Clear();
             commandedMission.AddRange(mission);
 
-            //check the mission to make sure only one type of missionis being upload (mission, fence, etc)
+            //check the mission to make sure only one type of mission is being upload (mission, fence, etc)
             var mTypes = mission.Select(mItem => mItem.MissionType).Distinct();
 
             if (mTypes.Count() > 1) throw new ArgumentOutOfRangeException($"only one {nameof(MissionItem.MissionType)} allowed when uploading mission. \n Upload differenet {nameof(MissionItem.MissionType)}s seperately");
 
             var missionType = mTypes.First();
 
-            var countMsg = new mavlink_mission_count_t
+            // store the mission in the mission Updates lookup for the request handler to send from
+            foreach (var item in mission)
             {
-                target_system = SystemID,
-                target_component = ComponentID,
-                count = (ushort)mission.Count(),
-                mission_type = (byte)missionType,
-            };
+                // copies all items from mission into MissionUpdates (replaces the old item in MissionUpdates, if it already has an item with same key)
+                MissionUpdates.AddOrUpdate(item.MissionID, item, (key, oldItem) => item);
+            }
 
-            int timeout = 1500;
-            bool ready = false;
-            int tryCount = 0;
+            int timeout = 1500 * 3;
+            var MissionCountAck = SendMissionCount((ushort)mission.Count(), missionType, retries, timeout);
 
-            do
-            {
-                var countAck = MissionCountAck(missionType, timeout);
-
-                //tell remote sys hoy many waypoints we're about to send...
-                SendMsg(MAVLINK_MSG_ID.MISSION_COUNT, countMsg);
-
-                //await to make sure count was Rc remotely before we send...
-                //older ardupilot may not send this?
-                ready = await countAck.ConfigureAwait(false);
-
-                ++tryCount;
-            } while (!ready && tryCount < retries);
-
-            var result = GetMissionUploadAckAsync(missionType, timeout*3);
+            var result =  GetMissionUploadAckAsync(missionType, timeout);
 
             await Task.Delay(20);
 
@@ -202,6 +218,43 @@ namespace MavLink.Net.Extensions
             //EndMissionUpload(missionType);
 
             return await result.ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// **TODO: this impl needs to move into ArduPilot controller, and this needs to become abstract?
+        /// </summary>
+        /// <param name="mission"></param>
+        /// <param name="retries"></param>
+        /// <param name="missionType"></param>
+        /// <returns></returns>
+        virtual protected async Task<bool> SendMissionCount(ushort missionItemCount, MAV_MISSION_TYPE missionType, int retries, int timeout = 1500 * 3)
+        {
+            var countMsg = new mavlink_mission_count_t
+            {
+                target_system = SystemID,
+                target_component = ComponentID,
+                count = missionItemCount,
+                mission_type = (byte)missionType,
+            };
+
+            bool ready = false;
+            int tryCount = 0;
+
+            do
+            {
+                var countAck = MissionCountAck(missionType, timeout);
+
+                //tell remote sys how many waypoints we're about to send...
+                SendMsg(MAVLINK_MSG_ID.MISSION_COUNT, countMsg);
+
+                //await to make sure count was Rc remotely before we send...
+                //older ardupilot may not send this?
+                ready = await countAck.ConfigureAwait(false);
+
+                ++tryCount;
+            } while (!ready && tryCount < retries);
+
+            return ready; //either we get an ack, or we don't
         }
 
         virtual protected async Task<bool> MissionCountAck(MAV_MISSION_TYPE missionType, int timeout = 1500)
@@ -226,7 +279,7 @@ namespace MavLink.Net.Extensions
 
             return ready;
         }
-
+        
         protected Task<MissionAckEventArgs> GetMissionUploadAckAsync(MAV_MISSION_TYPE missionType, int timeout)
         {
             //Mission ack only sent @ end ...
@@ -244,13 +297,15 @@ namespace MavLink.Net.Extensions
                             });
         }
 
+        #endregion  
+
         /// <summary>
         /// tells remote node that all items are sent
         /// </summary>
         /// <param name="missionType"></param>
-        private void EndMissionUpload(MAV_MISSION_TYPE missionType)
+        protected void EndMissionUpload(MAV_MISSION_TYPE missionType)
         {
-            var end = new MissionAckEventArgs(MavlinkWireVersion)
+            var endMsg = new MissionAckEventArgs(MavlinkWireVersion)
             {
                 ComponentID = ComponentID,
                 SystemID = SystemID,
@@ -258,28 +313,8 @@ namespace MavLink.Net.Extensions
             };
 
             //send end of mission msg
-            SendMsg(MAVLINK_MSG_ID.MISSION_ACK, end.MavLinkMessage);
+            SendMsg(MAVLINK_MSG_ID.MISSION_ACK, endMsg.MavLinkMessage);
         }
-
-        ///// <summary>
-        ///// sends a msg to mark the end of mission waypoint upload
-        ///// </summary>
-        //virtual protected async Task<bool> EndMissionWaypoints()
-        //{
-        //    //**TODO: need refactor.  not sure this was ever valid?  Appears not valid in MAV2.0, as no ENUM_END val
-
-        //    var req = new mavlink_mission_ack_t();
-        //    req.target_system = SystemID;
-        //    req.target_component = ComponetID;
-        //    req.type = (byte)MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;//tell the AV that this is end of waypoints
-
-        //    SendMsg(MAVLINK_MSG_ID.MISSION_ACK, req);
-
-        //    //           return true;
-
-        //    //return false to indicate no-op, but avoid larger re-factor right now
-        //    return await Task.FromResult(false);
-        //}
 
         /// <summary>
         /// clears the Mission waypoints from remote
@@ -438,16 +473,6 @@ namespace MavLink.Net.Extensions
             return mycount;
         }
 
-        /// <summary>
-        /// provides Response to MissionItemRequests sent
-        /// </summary>
-        public class MissionItemRes
-        {
-            public MissionItem Item;
-            public ushort MissionID;
-            public bool Successful = true;
-
-        }
 
         /// <summary>
         /// send a requist for a single MissionItem (Waypoint) from the remote node (MAV)
