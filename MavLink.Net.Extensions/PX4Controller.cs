@@ -145,45 +145,43 @@ namespace MavLink.Net.Extensions
         /// Enables automated modes (mission, guided, etc)
         /// </summary>
         /// <param name="val"></param>
-        public void ArmAutoPilot(bool val = true)
+        public override async Task<MAV_RESULT> ArmSystem(bool val = true)
         {
+            var cmdID = MAV_CMD.COMPONENT_ARM_DISARM;
             var cmd = new mavlink_command_long_t()
             {
-                command = (ushort)MAV_CMD.COMPONENT_ARM_DISARM,
+                command = (ushort)cmdID,
                 param1 = BitConverter.GetBytes(val)[0],
-                target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1,
+                target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1, // PX4 uses this component for ArmDisarm
                 target_system = SystemID,
             };
 
+            //check for response
+            var ackResult = CommandAck(cmdID);
+
             SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
 
-            //**TODO: check for response
+            var res = await ackResult.ConfigureAwait(false);
 
-            //**TODO: need different armded state tracker, this one is used for motors?
-            Armed = true;
+            //**TODO: need different armed state tracker, this one is used for motors?
+            if (MAV_RESULT.ACCEPTED == res)
+            {
+                Armed = val;
+            }
+
+            return res;
         }
 
-
+        /// <summary>
+        /// this is a no-op method.  PX4 uses mission definition for lauching (use takeoff command on a MissionItem)
+        /// </summary>
+        /// <param name="alt"></param>
+        /// <returns></returns>
         public override async Task<bool> LaunchAsync(uint alt = 3)
         {
-            //**TODO: check that current state is safe!?
+            //PX4 doesn't need any "launch sequence".  Simply set mode to auto/mission?
 
-            //SetMode(ArduModes.Loiter);
-
-            ////confirm mode state?
-
-            //await Task.Delay(50).ConfigureAwait(false);
-
-            //ArmMotors();
-
-            ////confirm arm ack
-
-            //await Task.Delay(50).ConfigureAwait(false);
-
-            ////confirm mission has waypoint 0 = home && waypoint 1 == "takeoff" cmd set.
-            //SetMode(ArduModes.Auto);
-
-            ////confirm mode change again?
+            //**TODO: modify mission to automate the takeoff settings?
 
             return true;
         }

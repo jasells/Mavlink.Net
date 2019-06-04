@@ -346,7 +346,7 @@ namespace MavLink.Net.Core
             AutopilotVersionUpdates.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_autopilot_version_t>(p), SystemID);
             SensorOffsetUpdates.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_sensor_offsets_t>(p), SystemID);
             ScaledImuUpdates.ObservePackets(packetStream, p => new ScaledIMUEventArgs(p), SystemID);
-
+            CurrentMissionItems.ObservePackets(packetStream, p => new MavlinkMsgEventArgs<mavlink_mission_current_t>(p));
 
             packetWindow = new LinkedList<byte>();
 

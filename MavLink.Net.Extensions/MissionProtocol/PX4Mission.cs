@@ -59,28 +59,22 @@ namespace MavLink.Net.Extensions
         /// <returns></returns>
         protected override async Task<bool> SendMissionCount(ushort missionItemCount, MAV_MISSION_TYPE missionType, int retries, int timeout = 1500 * 3)
         {
-            //// we need to tell remote side to request mission
-            //var countMsg = new mavlink_mission_count_t
-            //{
-            //    target_system = SystemID,
-            //    target_component = ComponentID,
-            //    count = missionItemCount,
-            //    mission_type = (byte)missionType,
-            //};
-
-            //// tell remote sys how many waypoints we're about to send...
-            //SendMsg(MAVLINK_MSG_ID.MISSION_COUNT, countMsg);
-            //SendMsg(MAVLINK_MSG_ID.MISSION_COUNT, countMsg);
-
-            //**TODO: we need to clean this up... this will be a little overkill, but avoids 
-            //spending lots of time on timeout logic for now.
-
             await base.SendMissionCount(missionItemCount, missionType, retries);
 
 
-
-            // this needs to be faked to fit PX4's protocol impl... we *may* be able to track the item req as an ack?
+            // this needs to be faked to fit PX4's protocol impl... we *may* be able to track the individual missionitem requests as an ack/progress?
+            // would have to treat request for item N as an ack for item N-1....
             return await Task.FromResult(true);
+        }
+
+        /// <summary>
+        /// PX4 does not support partial mission update (consider removing this from <see cref="MavController"/>)
+        /// </summary>
+        /// <param name="partialMission"></param>
+        /// <returns></returns>
+        public override Task<bool> UpdateMission(IEnumerable<MissionItem> partialMission)
+        {
+            return Task.FromResult(false);
         }
     }
 }

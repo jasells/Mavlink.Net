@@ -80,38 +80,7 @@ namespace MavLink.Net.Extensions
 
                 SendMsg(MAVLINK_MSG_ID.MISSION_ITEM_INT, item.MavLinkMessage);
 
-                //var result = await uploadAck.ConfigureAwait(false);
-
-                //if (result.Result == MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED)
-                //{
-                //    MissionItem item2;
-
-                    Debug.WriteLine($"updated waypoint: {item.MissionID}");
-
-                //    //should we request the mission item to verify?
-
-                //    // remove this one from the list
-                //    ////MissionUpdates.TryRemove(item.MissionID, out item2);
-
-                //    var index = MissionUpdates.Keys.FirstOrDefault();
-
-                //    if (MissionUpdates.TryGetValue(index, out item2))
-                //    {
-                //        //do next item
-                //        UpdateMissionItem(item2);
-                //    }
-                //}
-                //else
-                //{
-                //    //? try again... how?  request remote item, or just send it again?
-                //    Debug.WriteLine($"error update timed out:{result.TimedOut}");
-                //}
-
-                //request item from remote to check sync?
-
-                //await Task.Delay(100).ConfigureAwait(false);
-
-                //ReqMissionItem(item);
+                Debug.WriteLine($"updated waypoint: {item.MissionID}");
             }
             else
             {

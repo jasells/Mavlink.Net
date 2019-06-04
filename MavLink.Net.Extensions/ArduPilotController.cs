@@ -391,18 +391,50 @@ namespace MavLink.Net.Extensions
             return launched;
         }
 
-        //protected override Task<bool> MissionCountAck(MAV_MISSION_TYPE missionType, int timeout = 1500)
-        //{
-        //    //this isn't 100%, since new APM can sitll use 1.0...
-        //    if(MavlinkWireVersion == MavlinkWireVersion.Mavlink20)
-        //    {
-        //        return base.MissionCountAck(missionType, timeout);
-        //    }
-        //    else
-        //    {
-        //        //older APM doesn't ack.
-        //        return Task.Delay(100).ContinueWith(t => true);//.FromResult(true);
-        //    }
-        //}
+        /// <summary>
+        /// tells the remote ArduPilot to arm the motors (equivalent to pushing the physical btn)
+        /// </summary>
+        /// <param name="arm">true to arm, false to disarm</param>
+        /// <returns></returns>
+        public virtual async Task<MAV_RESULT> ArmMotors(bool arm = true, int timeout = 2000)
+        {
+            //**TODO: see if we can't make this abstract and genric arm, override in PX4/Ardupilot with specifics?
+            MAV_CMD myCmdID = MAV_CMD.COMPONENT_ARM_DISARM;
+
+            //**TODo: refactor this into Async so we can look for ack!
+            var cmd = new mavlink_command_long_t();
+            cmd.command = (ushort)myCmdID;
+            cmd.param1 = BitConverter.GetBytes(arm)[0];
+            cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
+            cmd.target_system = SystemID;
+
+            //need timeout as param?
+            var ackResult = CommandAck(myCmdID);
+
+            SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
+
+            var result = await ackResult.ConfigureAwait(false);
+
+            if (MAV_RESULT.ACCEPTED == result)
+            {
+                Armed = arm ? true : false;
+            }
+            //else no state change
+
+            return result;
+
+            //**TODO: make a topic for Armed state updates?
+        }
+
+        /// <summary>
+        /// tells the remote ArduPilot to arm the motors (equivalent to pushing the physical btn)<para/>
+        /// This override simply calls <see cref="ArmMotors(bool, int)"/>
+        /// </summary>
+        /// <param name="arm">true = arm, false = disarm</param>
+        /// <returns></returns>
+        public override Task<MAV_RESULT> ArmSystem(bool arm = true)
+        {
+            return ArmMotors(true);
+        }
     }
 }

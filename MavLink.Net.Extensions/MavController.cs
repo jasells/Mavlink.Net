@@ -819,45 +819,13 @@ namespace MavLink.Net.Extensions
         //    missionAckAre.Set();//unblock the waiting thread
         //}
 
+
         /// <summary>
-        /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors (ardu pilot only?)
+        /// provides a place for customization of the arming message(s)/sequence
         /// </summary>
-        /// <param name="arm">true to arm, false to disarm</param>
+        /// <param name="arm">true = arm, false = disarm</param>
         /// <returns></returns>
-        public virtual async Task<MAV_RESULT> ArmMotors(bool arm = true, int timeout = 2000)
-        {
-            //**TODO: see if we can't make this abstract and genric arm, override in PX4/Ardupilot with specifics?
-            MAV_CMD myCmdID = MAV_CMD.COMPONENT_ARM_DISARM;
-
-            //**TODo: refactor this into Async so we can look for ack!
-            var cmd = new mavlink_command_long_t();
-            cmd.command = (ushort)myCmdID;
-            cmd.param1 = BitConverter.GetBytes(arm)[0];
-            cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
-            cmd.target_system = rcSetVals.target_system;
-
-            //need timeout as param?
-            var ackResult = CommandAck(myCmdID);
-
-            SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
-
-            var result = await ackResult.ConfigureAwait(false);
-
-            if (MAV_RESULT.ACCEPTED == result)
-            {
-                Armed = arm ? true : false;
-            }
-            //else no state change
-
-            return result;
-
-            //**TODO: make a topic for Armed state updates?
-        }
-
-        public virtual Task<MAV_RESULT> ArmSystem(bool arm = true)
-        {
-            return ArmMotors(arm);
-        }
+        public abstract Task<MAV_RESULT> ArmSystem(bool arm = true);
 
         /// <summary>
         /// returns a task that completes when the ack to given command is Rx, or timeout.
@@ -882,7 +850,7 @@ namespace MavLink.Net.Extensions
                                 {
                                     throw t.Exception;
                                 }
-                                else //cancelled or timeout
+                                else //canceled or timeout
                                 {
                                     Debug.WriteLine($"{cmd} failed, task status: {t.Status} ");
                                     return MAV_RESULT.FAILED;
@@ -890,58 +858,13 @@ namespace MavLink.Net.Extensions
                             });
         }
 
-        protected Task<MAV_RESULT> SetModeAck(int timeout = 2000) => CommandAck(MAV_CMD.SET_MODE, timeout);
-        //{
-        //    return myLinkMan.CmdAckRx
-        //                    .ObserveOn(MavLink.Net.Core.Rx.SerialScheduler.DefaultScheduler)
-        //                    .Where(ack => ack.Command == MAV_CMD.SET_MODE)
-        //                    .Take(1)
-        //                    .ToTask(new CancellationTokenSource(timeout).Token)
-        //                    .ContinueWith(t =>
-        //                    {
-        //                        if (!t.IsCanceled)
-        //                        {
-        //                            return t.Result.Result;
-        //                        }
-        //                        else if (t.IsFaulted)
-        //                        {
-        //                            throw t.Exception;
-        //                        }
-        //                        else
-        //                        {
-        //                            return MAV_RESULT.FAILED;
-        //                        }
-        //                    });
-        //}
-
-        //protected async Task<MAV_RESULT> WaitForModeChangeAck()
-        //{
-
-        //}
 
         //**TODO: this needs major refactor!  need a single method, async, that takes desired state
         //arm/disarm  AND does safety checks! (esp for disarm)?
+        protected Task<MAV_RESULT> SetModeAck(int timeout = 2000) => CommandAck(MAV_CMD.SET_MODE, timeout);
 
-        //**TODO  also need set/config safet check settings!
+        //**TODO  also need set/config safety check settings!
 
-        /// <summary>
-        /// Sends the MAV_CMD.COMPONENT_ARM_DISARM command to start the motors (ardu pilot only?)
-        /// </summary>
-        public virtual async void DisarmMotors()
-        {
-            await ArmMotors(false).ConfigureAwait(false);
-
-            //mavlink_command_long_t cmd = new mavlink_command_long_t();
-            //cmd.command = (ushort)MAV_CMD.COMPONENT_ARM_DISARM;
-            //cmd.param1 = BitConverter.GetBytes(false)[0];
-            //cmd.target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_SYSTEM_CONTROL;//250
-            //cmd.target_system = rcSetVals.target_system;
-
-
-            //SendMsg(MAVLINK_MSG_ID.COMMAND_LONG, cmd);
-
-            //Armed = false;
-        }
 
         /// <summary>
         /// Set the flight mode
@@ -956,6 +879,7 @@ namespace MavLink.Net.Extensions
             SendMsg( MAVLINK_MSG_ID.SET_MODE, cmd);
         }
 
+        //**TODO: setHome location needs refactoring/clean up
 
         /// <summary>
         /// Set the "home" location (lat/lon)

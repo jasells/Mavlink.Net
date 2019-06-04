@@ -718,10 +718,10 @@ namespace MavTesting
             //    //btnArm.Text = "Arm Motors";
             //}
 
-            await myMavCtl.ArmMotors(!myMavCtl.Armed);
+            //await myMavCtl.ArmMotors(!myMavCtl.Armed);
 
             //**TODO: roll these into a single method API
-            (myMavCtl as PX4Controller)?.ArmAutoPilot();
+            (myMavCtl as PX4Controller)?.ArmSystem();
 
             UseWaitCursor = false;
             //Cursor = cur;//reset the cursor
@@ -759,8 +759,8 @@ namespace MavTesting
 
         private async void button2_Click_1(object sender, EventArgs e)
         {
-            //var res = await myMavCtl.ClearMission();
-            //return;
+            var res = await myMavCtl.ClearMission();
+            return;
 
 
             //let's upload a mission
