@@ -17,27 +17,27 @@ namespace MavLink.Net.Extensions
 {
     public partial class PX4Controller : MavController
     {
-        public PX4Controller(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
-                : base(writeStream, myLinkMan, SystemID, ComponentID)
+        public PX4Controller(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID, bool requestAllParams = true)
+                : base(writeStream, myLinkMan, SystemID, ComponentID, requestAllParams)
         {
 
-            //SetParameter("MAV_1_CONFIG", (float)PX4.SerialConfig.Telem1,  MAV_PARAM_TYPE.INT32);
-            //SetParameter("MAV_1_MODE", (float)PX4.MavlinkMode.Normal,  MAV_PARAM_TYPE.INT32);
+            myLinkMan.HeartBeatRx.SubscribeOn(TaskPoolScheduler.Default)
+                      .ObserveOn(TaskPoolScheduler.Default)
+                      .Where(hb => hb.Autopilot == MAV_AUTOPILOT.PX4)
+                      .Take(1)
+                      .ToTask()
+                      .ContinueWith(t =>
+                     {
+                         if(!t.IsCanceled && t.IsCompleted)
+                         {
+                             myType = t.Result.type;
+                         }
+                     });
 
-            ////UploadMissionWaypoint(100, 89, 100, 1);
-            //Task.Delay(3000).ContinueWith(async t1 =>
-            //{
-            //    RequestMissionList();
-
-            //    //await ClearMission();
-            //    Task.Delay(3000).ContinueWith(t => UploadMission());
-
-            //});
-
-            RequstParameter();
-
-            //RequestDatastream();
         }
+
+        // set a default value...
+        private MAV_TYPE myType = MAV_TYPE.GENERIC;
 
         #region telemtry reqst/config
 

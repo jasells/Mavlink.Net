@@ -460,11 +460,10 @@ namespace MavLink.Net.Extensions
                 seq = missionID,//the waypoint/item's ID
             };
 
-            SendMsg( MAVLINK_MSG_ID.MISSION_REQUEST_INT, req);
 
-            return await myLinkMan.MissionItemsRx
+            var response = myLinkMan.MissionItemsRx
                                 .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-                                .Where(item => item.MissionID == missionID && item.MissionType == missionType)
+                                .Where(item => FilterMissionItemRequests(item, missionID, MAV_MISSION_TYPE.MISSION))
                                 .Take(1)//look for only one
                                 .ToTask(new CancellationTokenSource(timeout).Token)
                                 .ContinueWith(t =>
@@ -478,6 +477,22 @@ namespace MavLink.Net.Extensions
                                         return new MissionItemRes { Item = t.Result };
                                 })
                                 .ConfigureAwait(false);
+
+            SendMsg(MAVLINK_MSG_ID.MISSION_REQUEST_INT, req);
+
+            return await response;
+        }
+
+        /// <summary>
+        /// provides a means of altering the Where clause when requesting missionItems
+        /// </summary>
+        /// <param name="item"></param>
+        /// <param name="missionID"></param>
+        /// <param name="missionType"></param>
+        /// <returns></returns>
+        protected virtual bool FilterMissionItemRequests(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
+        {
+            return item.MissionID == missionID && item.MissionType == missionType;
         }
 
         public class NavToResult

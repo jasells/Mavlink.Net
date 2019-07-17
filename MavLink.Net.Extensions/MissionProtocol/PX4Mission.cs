@@ -49,6 +49,21 @@ namespace MavLink.Net.Extensions
             return await result.ConfigureAwait(false);
         }
 
+        protected override bool FilterMissionItemRequests(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
+        {
+            //should allow us to now pull mission from the mav, since PX4 for fixed wing seems to be mangling
+            //the missionType field, we will ignore it.
+            // check for specifc AP stuff here  since PX doesn't appear to respond to the RequestAutoPilotVersion()
+            if (myLinkMan.ReportedType == MAV_TYPE.FIXED_WING)
+            {
+                return item.MissionID == missionID;
+            }
+            else
+            {
+                return base.FilterMissionItemRequests(item, missionID, missionType);
+            }
+        }
+
         /// <summary>
         ///  PX4 doesn't appear to send an ack for the count...  it just starts asking for missionItems.
         /// </summary>

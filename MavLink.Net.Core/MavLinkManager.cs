@@ -107,6 +107,8 @@ namespace MavLink.Net.Core
         Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_sensor_offsets_t>> SensorOffsetUpdates;
         Rx.MavlinkSubject<ScaledIMUEventArgs> ScaledImuUpdates;
 
+        // create a sequence for this info
+        System.Reactive.Subjects.ReplaySubject<MAV_TYPE> ReportedMavType;
 
         #region Mavlink Message Rx events
 
@@ -198,6 +200,10 @@ namespace MavLink.Net.Core
 
         public IObservable<MavlinkMsgEventArgs<mavlink_sensor_offsets_t>> SensorOffsetsRx => this.SensorOffsetUpdates.Stream;
 
+        public IObservable<MAV_TYPE> MavTypeChanged => ReportedMavType.AsObservable();
+
+        public MAV_TYPE ReportedType{ get; private set; } = MAV_TYPE.GENERIC;
+
 
         /// <summary>
         /// Raised when scaled IMU msg Rx
@@ -259,8 +265,15 @@ namespace MavLink.Net.Core
             SensorOffsetUpdates = new Rx.MavlinkSubject<MavlinkMsgEventArgs<mavlink_sensor_offsets_t>>(MAVLINK_MSG_ID.SENSOR_OFFSETS);
 
             ScaledImuUpdates = new Rx.MavlinkSubject<ScaledIMUEventArgs>(MAVLINK_MSG_ID.SCALED_IMU);
-        }
 
+            ReportedMavType = new System.Reactive.Subjects.ReplaySubject<MAV_TYPE>(1);
+            ReportedMavType.OnNext(ReportedType); // report the default val until we get a hb
+
+            HeartBeatRx.SubscribeOn(TaskPoolScheduler.Default)
+                        .Where(hb => hb.type != ReportedType)
+                        .ToEvent()
+                        .OnNext += (hb) => ReportedMavType.OnNext(ReportedType = hb.type);
+        }
 
         List<IDisposable> disposables;
 

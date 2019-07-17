@@ -83,11 +83,14 @@ namespace MavLink.Net.Extensions
         protected System.IO.Stream myWriteStream;
 
         /// <summary>
-        /// these values may be changed to vars instead of constants to allow different child class impls.
-        /// need to be vars so we can do cal
+        /// the raw RC channel value used as the minimum for any channel.  Can be adjusted for cal
         /// </summary>
-        public const ushort RawMin = 1000;
-        public const ushort RawMax = 2000;
+        protected ushort RawMin = 1000;
+
+        /// <summary>
+        /// the raw RC channel value used as the minimum for any channel. Can be adjusted for cal
+        /// </summary>
+        protected ushort RawMax = 2000;
         //used to send periodic Autopilot version reqs until timeout or response
 
 
@@ -133,22 +136,79 @@ namespace MavLink.Net.Extensions
         }
 
         /// <summary>
+        /// Pitch nose up/down
+        /// 0-1000 0 = nose up, 1000 = nose down, 500 = centered
+        /// </summary>
+        virtual public ushort Pitch
+        {
+            get
+            {
+                //ushort val = 0;
+
+                //if (Chan2 >= RawMin)
+                //    val = (ushort)((Chan2 - RawMin));
+
+                //return val;
+
+                return Chan1 >= RawMin ? (ushort)((Chan1 - RawMin)) : (ushort)0;
+            }
+            set
+            {
+                //if (value < RawMin)
+                //    Chan2 = (ushort)(value + RawMin);
+                //else
+                //    Chan2 = RawMax;
+                Chan2 = value < RawMin ? (ushort)(value + RawMin) : Math.Min(RawMax, value);
+            }
+        }
+
+        /// <summary>
+        /// Move left/right while maintaining current heading
+        /// 0-1000 0 = left, 1000 = right, 500 = centered
+        /// </summary>
+        virtual public ushort Roll
+        {
+            get
+            {
+                //ushort val = 0;
+
+                //if (Chan1 >= RawMin)
+                //    val = (ushort)((Chan1 - RawMin));
+
+                //return val;
+
+                return Chan1 >= RawMin ? (ushort)((Chan1 - RawMin)) : (ushort)0;
+            }
+            set
+            {
+                //if (value < RawMin)
+                //    Chan1 = (ushort)(value + RawMin);
+                //else 
+                //    Chan1 = Math.Min(RawMax, value);
+
+                Chan1 = value < RawMin ? (ushort)(value + RawMin) : Math.Min(RawMax, value);
+            }
+        }
+
+        /// <summary>
         /// 0-100%  Maps to Chan3 in MavController
         /// </summary>
         virtual public ushort Throttle
         {
             get
             {
-                ushort val = 0;
+                //ushort val = 0;
 
-                if (Chan3 >= RawMin)
-                    val = (ushort)((Chan3 - RawMin) / 10f);
+                //if (Chan3 >= RawMin)
+                //    val = (ushort)((Chan3 - RawMin) / 10f);
 
-                return val;
+                //return val;
+                return Chan3 >= RawMin ? (ushort)((Chan3 - RawMin) / 10f) : (ushort)0;
             }
             set
             {
-                Chan3 = (ushort)((1f + value / 100f) * RawMin);
+                // may need finer control than 100 units for multi-rotors?
+                Chan3 = (ushort)((value / 100f) * RawMin);
             }
         }
 
@@ -171,7 +231,7 @@ namespace MavLink.Net.Extensions
         /// <param name="linkManager"></param>
         /// <param name="SystemID"></param>
         /// <param name="ComponentID"></param>
-        public MavController(System.IO.Stream writeStream, MavLinkManager linkManager, byte SystemID, byte ComponentID)
+        public MavController(System.IO.Stream writeStream, MavLinkManager linkManager, byte SystemID, byte ComponentID, bool requestAllParams = true)
         {
             //create a synchronized stream to make sure we can write from multiple threads
             myWriteStream = System.IO.Stream.Synchronized(writeStream);
@@ -202,10 +262,10 @@ namespace MavLink.Net.Extensions
             myLinkMan.ParameterRx
                 .SubscribeOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
                 .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-                .Subscribe( (e) =>
-                {
-                    var p = (e as MavLink.Net.Core.Parameter);// new MavLink.Net.Core.Parameter(e.MavLinkMessage);
-                    //var p = new MavLink.Net.Core.Parameter(e.MavLinkMessage);
+                .Subscribe((e) =>
+               {
+                   var p = (e as MavLink.Net.Core.Parameter);// new MavLink.Net.Core.Parameter(e.MavLinkMessage);
+                                                             //var p = new MavLink.Net.Core.Parameter(e.MavLinkMessage);
 
                     //if (p.Name.Contains("STAT_RUNTIME"))
                     //{
@@ -214,10 +274,12 @@ namespace MavLink.Net.Extensions
 
                     //see any params sent
                     Debug.WriteLine($"got Param { p.Name } index:[{ p.Index }] valType[{p.ParameterType}] rawval:[{p.RawVal}] nativeVal:[{p.Value}] paramCount:[{p.ParameterCount}]");
-                });
+               });
+
+            RequestAutoPilotVersion();
 
             MavlinkVersionHandshake();
-                                 
+
             //wire up the Rx wrpper of the event
             ArmedStateChangeRx = Observable.FromEventPattern<bool>(h => this.ArmedStateChanged += h,
                                                                    h => this.ArmedStateChanged -= h);
@@ -226,10 +288,15 @@ namespace MavLink.Net.Extensions
                                             .Where(req => req.MissionType == MAV_MISSION_TYPE.MISSION)
                                             .Subscribe(req =>
                                             {
-                                                Debug.WriteLine($"mission item req: {req.MissionIndex}");
+                                                Debug.WriteLine($"mission item req: {req.MissionIndex}, missionType: {req.MissionType}");
 
                                                 SendMissionItemUpdate(req.MissionIndex);
                                             });
+
+            if (requestAllParams)
+            {
+                RequstParameters();
+            }
         }
 
 
@@ -237,7 +304,7 @@ namespace MavLink.Net.Extensions
         /// use the default name provided to requst the full parameter list from remote system
         /// </summary>
         /// <param name="name"></param>
-        public void RequstParameter(string name = "all")
+        public void RequstParameters(string name = "all")
         {
             if(name == "all")
             {
@@ -301,7 +368,8 @@ namespace MavLink.Net.Extensions
             myLinkMan.AutopilotVersionRx
                         .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
                         .Take(1)
-                        .Subscribe( aver => AutopilotVersionRx(aver));
+                        .ToEvent()
+                        .OnNext += AutopilotVersionRx;
 
             //**TOOD: start asking for the autopilot version for MAVlink v1/2 negotiation
             //
@@ -575,6 +643,9 @@ namespace MavLink.Net.Extensions
 
         }
 
+        /// <summary>
+        /// Terminates sending RC override msgs to allow for RC control again (not sw control)
+        /// </summary>
         virtual public void ReleaseControl()
         {
             releaseOverride();

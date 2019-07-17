@@ -22,11 +22,11 @@ namespace MavLink.Net.Extensions
         public delegate void ArmedStatusChangedHandler(bool armed);
         public event ArmedStatusChangedHandler ArmedStatusChanged;
 
-        public ArduPilotController(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID)
-            : base(writeStream, myLinkMan, SystemID, ComponentID)
+        public ArduPilotController(System.IO.Stream writeStream, MavLinkManager myLinkMan, byte SystemID, byte ComponentID, bool requestAllParams = true)
+            : base(writeStream, myLinkMan, SystemID, ComponentID, requestAllParams)
         {
             //set the RC defaults here...
-            Roll = (RawMax - RawMin) / 2;
+            Roll = (ushort)((RawMax - RawMin) / 2);
             Pitch = Roll;
             RcMode = RcModes.Loiter;
             Throttle = 0;
@@ -88,55 +88,55 @@ namespace MavLink.Net.Extensions
             }
         }
 
-        /// <summary>
-        /// Pitch nose up/down
-        /// 0-1000 0 = up, 1000 = down, 500 = centered
-        /// </summary>
-        public ushort Pitch
-        {
-            get
-            {
-                ushort val = 0;
+        ///// <summary>
+        ///// Pitch nose up/down
+        ///// 0-1000 0 = up, 1000 = down, 500 = centered
+        ///// </summary>
+        //public ushort Pitch
+        //{
+        //    get
+        //    {
+        //        ushort val = 0;
 
-                if (Chan2 >= RawMin)
-                    val = (ushort)((Chan2 - RawMin));
+        //        if (Chan2 >= RawMin)
+        //            val = (ushort)((Chan2 - RawMin));
 
-                return val;
-            }
-            set
-            {
-                if (value < 1001)
-                    Chan2 = (ushort)(value + RawMin);
-                else
-                    Chan2 = RawMax;
+        //        return val;
+        //    }
+        //    set
+        //    {
+        //        if (value < 1001)
+        //            Chan2 = (ushort)(value + RawMin);
+        //        else
+        //            Chan2 = RawMax;
 
-            }
-        }
+        //    }
+        //}
 
-        /// <summary>
-        /// Move left/right while maintaining current heading
-        /// 0-1000 0 = left, 1000 = right, 500 = centered
-        /// </summary>
-        public ushort Roll
-        {
-            get
-            {
-                ushort val = 0;
+        ///// <summary>
+        ///// Move left/right while maintaining current heading
+        ///// 0-1000 0 = left, 1000 = right, 500 = centered
+        ///// </summary>
+        //public ushort Roll
+        //{
+        //    get
+        //    {
+        //        ushort val = 0;
 
-                if (Chan1 >= RawMin)
-                    val = (ushort)((Chan1 - RawMin));
+        //        if (Chan1 >= RawMin)
+        //            val = (ushort)((Chan1 - RawMin));
 
-                return val;
-            }
-            set
-            {
-                if (value < 1001)
-                    Chan1 = (ushort)(value + RawMin);
-                else
-                    Chan1 = RawMax;
+        //        return val;
+        //    }
+        //    set
+        //    {
+        //        if (value < 1001)
+        //            Chan1 = (ushort)(value + RawMin);
+        //        else
+        //            Chan1 = RawMax;
 
-            }
-        }
+        //    }
+        //}
 
         ///// <summary>
         ///// Arms the motors for flight.  **TODO: move this to a new Iris specific class ** delete
