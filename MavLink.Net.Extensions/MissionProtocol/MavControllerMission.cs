@@ -463,7 +463,7 @@ namespace MavLink.Net.Extensions
 
             var response = myLinkMan.MissionItemsRx
                                 .ObserveOn(TaskPoolScheduler.Default.DisableOptimizations(typeof(ISchedulerLongRunning)))
-                                .Where(item => FilterMissionItemRequests(item, missionID, MAV_MISSION_TYPE.MISSION))
+                                .Where(item => FilterMissionItemsReceived(item, missionID, MAV_MISSION_TYPE.MISSION))
                                 .Take(1)//look for only one
                                 .ToTask(new CancellationTokenSource(timeout).Token)
                                 .ContinueWith(t =>
@@ -490,9 +490,19 @@ namespace MavLink.Net.Extensions
         /// <param name="missionID"></param>
         /// <param name="missionType"></param>
         /// <returns></returns>
-        protected virtual bool FilterMissionItemRequests(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
+        protected virtual bool FilterMissionItemsReceived(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
         {
             return item.MissionID == missionID && item.MissionType == missionType;
+        }
+
+        /// <summary>
+        /// returns true if the request is for an item of type <see cref="MAV_MISSION_TYPE.MISSION"/>
+        /// </summary>
+        /// <param name="req"></param>
+        /// <returns></returns>
+        protected virtual bool FilterMissionItemRequests(MissionRequestEventArgs req)
+        {
+            return req.MissionType == MAV_MISSION_TYPE.MISSION;
         }
 
         public class NavToResult

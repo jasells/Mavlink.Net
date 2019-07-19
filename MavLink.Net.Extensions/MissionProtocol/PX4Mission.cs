@@ -49,7 +49,7 @@ namespace MavLink.Net.Extensions
             return await result.ConfigureAwait(false);
         }
 
-        protected override bool FilterMissionItemRequests(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
+        protected override bool FilterMissionItemsReceived(MissionItem item, ushort missionID, MAV_MISSION_TYPE missionType = MAV_MISSION_TYPE.MISSION)
         {
             //should allow us to now pull mission from the mav, since PX4 for fixed wing seems to be mangling
             //the missionType field, we will ignore it.
@@ -60,7 +60,19 @@ namespace MavLink.Net.Extensions
             }
             else
             {
-                return base.FilterMissionItemRequests(item, missionID, missionType);
+                return base.FilterMissionItemsReceived(item, missionID, missionType);
+            }
+        }
+
+        protected override bool FilterMissionItemRequests(MissionRequestEventArgs req)
+        {
+            if (myLinkMan.ReportedType == MAV_TYPE.FIXED_WING)
+            {
+                return true;// no filtering
+            }
+            else
+            {
+                return base.FilterMissionItemRequests(req);
             }
         }
 

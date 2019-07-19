@@ -285,7 +285,7 @@ namespace MavLink.Net.Extensions
                                                                    h => this.ArmedStateChanged -= h);
 
             MissionRequestObserver = myLinkMan.MissionRequestRx
-                                            .Where(req => req.MissionType == MAV_MISSION_TYPE.MISSION)
+                                            .Where(req => FilterMissionItemRequests(req))
                                             .Subscribe(req =>
                                             {
                                                 Debug.WriteLine($"mission item req: {req.MissionIndex}, missionType: {req.MissionType}");

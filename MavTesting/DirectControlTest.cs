@@ -759,8 +759,8 @@ namespace MavTesting
 
         private async void button2_Click_1(object sender, EventArgs e)
         {
-            var res = await myMavCtl.ClearMission();
-            return;
+            //var res = await myMavCtl.ClearMission();
+            //return;
 
 
             //let's upload a mission
@@ -777,8 +777,14 @@ namespace MavTesting
             ////    MissionID = seq++,
             ////});
             ///
+
+            //var upMission = await myMavCtl.RequestMissionList();
+
+            //System.Diagnostics.Debug.WriteLine($"mission length: {upMission.Count()}");
+            //return;
+
             //PX4
-            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink20)
             {
                 Altitude = 4,
                 Command = MAV_CMD.TAKEOFF,
@@ -788,7 +794,7 @@ namespace MavTesting
                 Continuation = AutoContinueModes.Yes,
             });
 
-            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink20)
             {
                 Altitude = 4,
                 Lattitude = 34.6440477,
@@ -797,14 +803,14 @@ namespace MavTesting
                 Continuation = AutoContinueModes.Yes,
             });
 
-            misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
-            {
-                Altitude = 4,
-                Lattitude = 34.6435181,
-                Longitude = -86.6432047,
-                MissionID = seq++,
-                Continuation = AutoContinueModes.Yes,
-            });
+            //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)
+            //{
+            //    Altitude = 4,
+            //    Lattitude = 34.6435181,
+            //    Longitude = -86.6432047,
+            //    MissionID = seq++,
+            //    Continuation = AutoContinueModes.Yes,
+            //});
 
             ////launch
             //misn.Add(new MissionItem(MavlinkWireVersion.Mavlink10)

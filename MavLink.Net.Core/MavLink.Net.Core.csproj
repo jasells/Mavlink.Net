@@ -3,7 +3,7 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <Version>0.3.0-alpha001</Version>
+    <Version>0.3.0-alpha002</Version>
     <Description>Core MavLink impl in C#.  Supports mavlink2.0/1.0  ArduPilot, PX4, and more</Description>
     <AssemblyVersion>0.0.0.0</AssemblyVersion>
     <PackageProjectUrl>https://xdevapps.visualstudio.com/MavLink.Net</PackageProjectUrl>
