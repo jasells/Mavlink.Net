@@ -1,0 +1,17 @@
+﻿<Project>
+  <!-- Shared by every project in the repo. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Local-build placeholders. The CI track (after Phase 4) stamps real versions from BuildInfo.txt
+         via EasyVersion, which only stamps in a project's first PropertyGroup; see mavlink-net-extensible.md. -->
+    <Version>1.0.0-local</Version>
+
+    <Authors>MavLink.Net contributors</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://xdevapps.visualstudio.com/DefaultCollection/MavLink.Net/_git/MavLink.Net</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+</Project>

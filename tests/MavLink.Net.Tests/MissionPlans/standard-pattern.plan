@@ -1,0 +1,97 @@
+{
+    "fileType": "Plan",
+    "geoFence": {
+        "circles": [],
+        "polygons": [],
+        "version": 2
+    },
+    "groundStation": "QGroundControl",
+    "mission": {
+        "cruiseSpeed": 15,
+        "firmwareType": 12,
+        "globalPlanAltitudeMode": 1,
+        "hoverSpeed": 5,
+        "items": [
+            {
+                "autoContinue": true,
+                "command": 189,
+                "doJumpId": 1,
+                "frame": 2,
+                "params": [0, 0, 0, 0, 0, 0, 0],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 19,
+                "doJumpId": 2,
+                "frame": 3,
+                "params": [20, 1, 150, 0, 47.3890909, 8.5439281, 90],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 16,
+                "doJumpId": 3,
+                "frame": 3,
+                "params": [0, 0, 0, 0, 47.3917859, 8.5439281, 60],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": false,
+                "command": 85,
+                "doJumpId": 4,
+                "frame": 3,
+                "params": [0, 0, 0, 0, 47.3944808, 8.5439281, 0],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 177,
+                "doJumpId": 5,
+                "frame": 2,
+                "params": [4, 65535, 0, 0, 0, 0, 0],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 84,
+                "doJumpId": 6,
+                "frame": 3,
+                "params": [0, 0, 0, null, 47.3971757, 8.5439281, 60],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 16,
+                "doJumpId": 7,
+                "frame": 3,
+                "params": [0, 0, 0, 0, 47.4016673, 8.5482878, 90],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 16,
+                "doJumpId": 8,
+                "frame": 3,
+                "params": [0, 0, 0, 0, 47.3944808, 8.5526476, 90],
+                "type": "SimpleItem"
+            },
+            {
+                "autoContinue": true,
+                "command": 17,
+                "doJumpId": 9,
+                "frame": 3,
+                "params": [0, 0, 150, 0, 47.3980741, 8.5482878, 100],
+                "type": "SimpleItem"
+            }
+        ],
+        "plannedHomePosition": [47.3944808, 8.5439281, 171.34],
+        "vehicleType": 20,
+        "version": 2
+    },
+    "rallyPoints": {
+        "points": [],
+        "version": 2
+    },
+    "version": 1
+}
