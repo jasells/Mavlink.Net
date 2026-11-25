@@ -11,7 +11,8 @@ public interface IMavCommander
     byte TargetSystem { get; }
 
     void Dispose();
-    Task<(CommandOutcome Ack, MavlinkMessageFrame? Message)> RequestMessageAsync(MAVLINK_MSG_ID messageId, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<(CommandOutcome Ack, MavlinkMessageFrame? Message)> RequestMessageAsync(uint messageId, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<(CommandOutcome Ack, MavlinkMessage<T>? Message)> RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default) where T : struct;
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode, byte subMode = 0, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
@@ -406,12 +407,9 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// response in particular can and does overtake its own acknowledgement.
     /// </para>
     /// <para>
-    /// Takes a message id and returns the undecoded frame rather than being generic over the payload
-    /// type. 102 of the dialect's 246 messages have array fields, which makes them managed types and
-    /// so ineligible for the <c>unmanaged</c> constraint that <see cref="MavlinkMessageFrame.Payload{T}"/>
-    /// requires -- AUTOPILOT_VERSION, PARAM_VALUE, STATUSTEXT and HOME_POSITION among them. A generic
-    /// signature here would be unable to ask for any of them. Callers wanting a typed payload call
-    /// <see cref="MavlinkMessageFrame.Payload{T}"/> on the result.
+    /// Takes a message id and returns the undecoded frame, so any id works, registered or not. For a
+    /// typed result use <see cref="RequestMessageAsync{T}(TimeSpan?, CancellationToken)"/>, or call
+    /// <see cref="MavlinkMessageFrame.Payload{T}"/> on the frame.
     /// </para>
     /// <para>
     /// <paramref name="timeout"/> is the per-attempt budget for the acknowledgement, and the response
@@ -441,7 +439,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// object was disposed.
     /// </exception>
     public async Task<(CommandOutcome Ack, MavlinkMessageFrame? Message)>
-                RequestMessageAsync(MAVLink.MAVLINK_MSG_ID messageId,
+                RequestMessageAsync(uint messageId,
                                     TimeSpan? timeout = null,
                                     CancellationToken cancellationToken = default)
     {
@@ -466,7 +464,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
         // Armed first. Matches on the raw frame so any message id works, including the 102 whose
         // payload structs cannot satisfy an unmanaged constraint.
         var response = _listener.Messages
-                                .Where(m => m.MsgId == (uint)messageId && m.SystemId == TargetSystem)
+                                .Where(m => m.MsgId == messageId && m.SystemId == TargetSystem)
                                 .FirstAsync()
                                 .ToTask(deadline.Token);
 
@@ -507,6 +505,37 @@ public sealed class MavCommander : IDisposable, IMavCommander
             // Reported as "no message", the same as a timeout, for the reasons set out in NextAsync.
             return (ack, null);
         }
+    }
+
+    /// <summary>
+    /// Asks the vehicle to send one message of type <typeparamref name="T"/>, and waits for both the
+    /// acknowledgement and the message.
+    /// </summary>
+    /// <remarks>
+    /// The typed form of <see cref="RequestMessageAsync(uint, TimeSpan?, CancellationToken)"/>. The id
+    /// comes from <typeparamref name="T"/> itself when it is a self-describing generated struct, or from
+    /// the registry otherwise.
+    /// </remarks>
+    /// <typeparam name="T"> The generated payload struct to ask for. </typeparam>
+    /// <param name="timeout"> As <see cref="RequestMessageAsync(uint, TimeSpan?, CancellationToken)"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait early. </param>
+    /// <returns> The acknowledgement outcome and the typed message, null if it did not arrive. </returns>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is not a registered or self-describing message. Nothing is transmitted.
+    /// </exception>
+    public async Task<(CommandOutcome Ack, MavlinkMessage<T>? Message)>
+                RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        where T : struct
+    {
+        if (!MessageMetadata<T>.TryGetId(out uint messageId))
+        {
+            throw new ArgumentException(
+                $"{typeof(T).FullName} is not a registered MAVLink message. Register its dialect first.", nameof(T));
+        }
+
+        var (ack, frame) = await RequestMessageAsync(messageId, timeout, cancellationToken).ConfigureAwait(false);
+
+        return (ack, frame is { } f ? new MavlinkMessage<T>(f) : null);
     }
 
     private readonly BroadcastListener _listener;

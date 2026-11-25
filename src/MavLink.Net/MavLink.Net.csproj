@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- CS1591: generated code is thousands of undocumented public members.
-         SYSLIB0021: the temporary generated MavlinkParse uses SHA256CryptoServiceProvider (removed in Phase 1). -->
+         SYSLIB0021: the temporary generated MavlinkParse uses SHA256CryptoServiceProvider. Core no longer calls the templates; they go when Phase 2 stops emitting them. -->
     <NoWarn>$(NoWarn);CS1591;SYSLIB0021</NoWarn>
   </PropertyGroup>
 

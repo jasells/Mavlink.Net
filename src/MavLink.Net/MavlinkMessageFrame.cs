@@ -4,11 +4,17 @@ namespace MavLink.Net;
 /// Inline storage for a MAVLink payload, sized to the protocol maximum.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Storing the payload inline is what makes <see cref="MavlinkMessageFrame"/> self-contained: it holds no
 /// reference to the pooled receive buffer, so it is safe to replay, queue, or hand across threads.
+/// </para>
+/// <para>
+/// Internal on purpose: <c>[InlineArray]</c> is .NET 8-only, so it stays out of public signatures
+/// (see "Future: netstandard2.0 target" in mavlink-net-extensible.md).
+/// </para>
 /// </remarks>
 [InlineArray(MavlinkMessageFrame.MaxPayloadLength)]
-public struct MavlinkPayloadBuffer
+internal struct MavlinkPayloadBuffer
 {
     private byte _element0;
 }
@@ -101,7 +107,7 @@ public struct MavlinkMessageFrame
     /// The other 102 carry fixed-size arrays -- <c>byte[]</c> with
     /// <c>[MarshalAs(ByValArray, SizeConst = n)]</c> -- which makes them managed types that cannot be
     /// blitted: reinterpreting wire bytes into a reference field would hand the GC a pointer chosen
-    /// by whoever sent the datagram. Those go through <see cref="MavlinkUtil"/> instead, which
+    /// by whoever sent the datagram. Those go through <see cref="MavlinkMarshal"/> instead, which
     /// marshals the arrays properly at the cost of an allocation.
     /// </para>
     /// <para>
@@ -133,9 +139,7 @@ public struct MavlinkMessageFrame
     /// Decodes a payload struct that contains managed fields.
     /// </summary>
     /// <remarks>
-    /// Defers to the generated <see cref="MavlinkUtil"/> rather than hand-rolling the marshalling:
-    /// it is the same code the packet generator uses, so a message encoded by this library and one
-    /// encoded upstream decode identically. The full-length buffer gives the MAVLink 2
+    /// Goes through <see cref="MavlinkMarshal"/>. The full-length buffer gives the MAVLink 2
     /// zero-extension for free, since anything the sender truncated stays zero.
     /// </remarks>
     /// <typeparam name="T"> The generated payload struct. </typeparam>
@@ -151,12 +155,8 @@ public struct MavlinkMessageFrame
                 $"{typeof(T).Name} marshals to {size} bytes, larger than a MAVLink payload.", nameof(T));
         }
 
-        byte[] buffer = new byte[MaxPayloadLength];
-        CopyPayloadTo(buffer);
-
-        // startoffset is explicitly 0: the default is 6, a MAVLink 1 header offset that does not
-        // apply to a payload that has already been separated from its frame.
-        return MavlinkUtil.ByteArrayToStructure<T>(buffer, 0);
+        ReadOnlySpan<byte> source = _payload;
+        return MavlinkMarshal.FromBytes<T>(source[..WirePayloadLength]);
     }
 
     /// <summary>

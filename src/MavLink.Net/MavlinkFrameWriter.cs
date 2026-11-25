@@ -63,7 +63,7 @@ public static class MavlinkFrameWriter
     {
         written = 0;
 
-        if (!MessageOf<T>.Known)
+        if (!MessageMetadata<T>.TryGet(out uint msgId, out byte crcExtra))
         {
             return false;
         }
@@ -76,8 +76,8 @@ public static class MavlinkFrameWriter
             ? MarshalPayload(in payload)
             : MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in payload), 1));
 
-        // MAVLink 2 drops trailing zero bytes. One byte is always kept, matching what the generated
-        // MavlinkUtil.trim_payload does, so frames from this writer look like the generator's.
+        // MAVLink 2 drops trailing zero bytes. One byte is always kept, matching what the reference
+        // implementations do (pymavlink, mavgen C), so frames from this writer look like theirs.
         int payloadLength = bytes.Length;
         while (payloadLength > 1 && bytes[payloadLength - 1] == 0)
         {
@@ -90,8 +90,6 @@ public static class MavlinkFrameWriter
         {
             return false;
         }
-
-        uint msgId = MessageOf<T>.Id;
 
         destination[0] = MavlinkFrameReader.Stx2;
         destination[1] = (byte)payloadLength;
@@ -109,7 +107,7 @@ public static class MavlinkFrameWriter
         // Covers everything after the start-of-text byte through the payload, finished with the
         // message's CRC_EXTRA -- the same span MavlinkFrameReader.TryRead checksums on the way in.
         ushort checksum = MavlinkCrc.Calculate(destination.Slice(1, Header2Length - 1 + payloadLength));
-        checksum = MavlinkCrc.Accumulate(MessageOf<T>.CrcExtra, checksum);
+        checksum = MavlinkCrc.Accumulate(crcExtra, checksum);
 
         destination[Header2Length + payloadLength] = (byte)checksum;
         destination[Header2Length + payloadLength + 1] = (byte)(checksum >> 8);
@@ -123,14 +121,11 @@ public static class MavlinkFrameWriter
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Defers to the generated <see cref="MavlinkUtil"/>, which is the same code the packet generator
-    /// uses, so a message written here is byte-identical to one written upstream.
-    /// </para>
-    /// <para>
-    /// Hand-rolling <see cref="Marshal.StructureToPtr{T}(T, IntPtr, bool)"/> here would be faster and
-    /// wrong: a <c>[MarshalAs(ByValArray)]</c> field left null -- which is what you get from
-    /// <c>default(T)</c>, and so from any caller who sets only the fields they care about -- makes it
-    /// throw. MavlinkUtil normalises null and mis-sized arrays to their declared SizeConst first.
+    /// Goes through <see cref="MavlinkMarshal"/> rather than a bare
+    /// <see cref="Marshal.StructureToPtr{T}(T, IntPtr, bool)"/>: a <c>[MarshalAs(ByValArray)]</c> field
+    /// left null -- which is what you get from <c>default(T)</c>, and so from any caller who sets only
+    /// the fields they care about -- makes that throw. MavlinkMarshal normalises null and mis-sized
+    /// arrays to their declared SizeConst first.
     /// </para>
     /// <para>
     /// This allocates and reflects. That is the price of a payload that cannot be blitted, and it is
@@ -142,37 +137,5 @@ public static class MavlinkFrameWriter
     /// <returns> The marshalled payload bytes, at the struct's full untruncated length. </returns>
     private static ReadOnlySpan<byte> MarshalPayload<T>(in T payload)
         where T : struct
-        => MavlinkUtil.StructureToByteArray(payload);
-
-    /// <summary>
-    /// The dialect metadata for one payload struct, resolved once per closed generic type.
-    /// </summary>
-    /// <remarks>
-    /// Both halves depend only on <typeparamref name="T"/>, so a send costs no dictionary lookup at
-    /// all. This is the same trick <c>BroadcastListener.MsgIdOf{T}</c> uses on the receive side, kept
-    /// separate because this one also needs the CRC_EXTRA.
-    /// </remarks>
-    /// <typeparam name="T"> The generated Pack=1 payload struct. </typeparam>
-    private static class MessageOf<T>
-        where T : struct
-    {
-        /// <summary>True when <typeparamref name="T"/> is a message in the compiled dialect.</summary>
-        internal static readonly bool Known;
-
-        /// <summary>The message id, meaningful only when <see cref="Known"/>.</summary>
-        internal static readonly uint Id;
-
-        /// <summary>The CRC_EXTRA seed, meaningful only when <see cref="Known"/>.</summary>
-        internal static readonly byte CrcExtra;
-
-        static MessageOf()
-        {
-            if (MavlinkRegistry.TryGetId(typeof(T), out uint id) && MavlinkRegistry.TryGet(id, out var info))
-            {
-                Known = true;
-                Id = id;
-                CrcExtra = info.CrcExtra;
-            }
-        }
-    }
+        => MavlinkMarshal.ToBytes(in payload);
 }

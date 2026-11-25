@@ -384,7 +384,7 @@ public class MavCommanderTests
 
         await Should.ThrowAsync<ArgumentOutOfRangeException>(
             () => vehicle.Commander.RequestMessageAsync(
-                      MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME,
+                      (uint)MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME,
                       new TimeSpan(5),
                       TestContext.Current.CancellationToken));
 
@@ -635,7 +635,7 @@ public class MavCommanderTests
             nameof(MavCommander.SendSetCustomModeAsync) => () => commander.SendSetCustomModeAsync(
                 Px4CustomMode.Manual, cancellationToken: ct),
             nameof(MavCommander.RequestMessageAsync) => () => commander.RequestMessageAsync(
-                MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME, cancellationToken: ct),
+                (uint)MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME, cancellationToken: ct),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, "no call wired up for this method"),
         };
 
@@ -715,7 +715,7 @@ public class MavCommanderTests
 
         await Should.ThrowAsync<InvalidOperationException>(
             () => commander.RequestMessageAsync(
-                MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME,
+                (uint)MAVLink.MAVLINK_MSG_ID.SYSTEM_TIME,
                 AttemptTimeout,
                 TestContext.Current.CancellationToken));
 

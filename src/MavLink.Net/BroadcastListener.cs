@@ -39,12 +39,6 @@ public class BroadcastListener : IDisposable, IAsyncDisposable, IBroadcastListen
     public const int MaxDatagramLength = 65507;
 
     /// <summary>
-    /// Stands in for the id of a type the dialect does not define. Message ids are 24-bit on the
-    /// wire, so this can never equal a real one and a filter using it simply matches nothing.
-    /// </summary>
-    private const uint NotADialectMessage = uint.MaxValue;
-
-    /// <summary>
     /// Gets the raw datagram stage of the pipeline.
     /// </summary>
     /// <remarks>
@@ -266,35 +260,31 @@ public class BroadcastListener : IDisposable, IAsyncDisposable, IBroadcastListen
     public IObservable<MavlinkMessage<T>> FilterByType<T>(byte? systemId = 1, byte? componentId = 1)
         where T : struct
     {
-        // Resolved once per closed generic type, so the per-message test is an integer compare rather
-        // than a registry lookup. All three tests run per message per subscriber.
-        uint msgId = MsgIdOf<T>.Id;
+        // Known types resolve once, here, so the per-message test is an integer compare rather than a
+        // registry lookup. All three tests run per message per subscriber.
+        if (MessageMetadata<T>.TryGetId(out uint msgId))
+        {
+            return Messages
+                    .Where(m => (systemId is null || m.SystemId == systemId)
+                                &&
+                                (componentId is null || m.ComponentId == componentId)
+                                &&
+                                m.MsgId == msgId)
+                    .Select(m => new MavlinkMessage<T>(m));
+        }
 
+        // Not known yet -- its dialect may register later. Resolve per message until it does; once
+        // resolved, MessageMetadata<T> caches the hit, so this costs a static field read from then on.
+        // A type that never resolves matches nothing, as before.
         return Messages
                 .Where(m => (systemId is null || m.SystemId == systemId)
                             &&
                             (componentId is null || m.ComponentId == componentId)
                             &&
-                            m.MsgId == msgId)
+                            MessageMetadata<T>.TryGetId(out uint id)
+                            &&
+                            m.MsgId == id)
                 .Select(m => new MavlinkMessage<T>(m));
-    }
-
-    /// <summary>
-    /// The message id carrying <typeparamref name="T"/>, resolved once per closed generic type.
-    /// </summary>
-    /// <remarks>
-    /// This is the part of a type-keyed filter that is genuinely cacheable: the answer depends only
-    /// on <typeparamref name="T"/>, not on any message. (The payload read itself is not worth
-    /// caching -- it is an unaligned struct copy of a few dozen bytes.)
-    /// </remarks>
-    private static class MsgIdOf<T>
-        where T : struct
-    {
-        /// <summary>
-        /// The id, or <see cref="NotADialectMessage"/> when <typeparamref name="T"/> is not one.
-        /// </summary>
-        internal static readonly uint Id =
-            MavlinkRegistry.TryGetId(typeof(T), out uint id) ? id : NotADialectMessage;
     }
 
     /// <summary>
