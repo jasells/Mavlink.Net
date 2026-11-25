@@ -1,0 +1,7 @@
+[submodule "external/pymavlink"]
+	path = external/pymavlink
+	url = https://github.com/jasells/pymavlink
+	branch = master
+[submodule "external/mavlink"]
+	path = external/mavlink
+	url = https://github.com/mavlink/mavlink
