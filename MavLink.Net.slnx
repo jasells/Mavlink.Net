@@ -3,9 +3,11 @@
     <Project Path="benchmarks/MavLink.Net.Benchmarks/MavLink.Net.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/MavLink.Net.CodeGen/MavLink.Net.CodeGen.csproj" />
     <Project Path="src/MavLink.Net/MavLink.Net.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MavLink.Net.CodeGen.Tests/MavLink.Net.CodeGen.Tests.csproj" />
     <Project Path="tests/MavLink.Net.Tests/MavLink.Net.Tests.csproj" />
   </Folder>
 </Solution>

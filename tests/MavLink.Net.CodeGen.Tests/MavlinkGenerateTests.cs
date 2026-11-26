@@ -1,0 +1,376 @@
+using System.Collections;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+namespace MavLink.Net.CodeGen.Tests;
+
+/// <summary>
+/// The MavlinkGenerate task, run directly with a recording build engine against scratch dialects that
+/// include the upstream common.xml from the mavlink submodule. Cases that run the generator need
+/// Python 3 and are skipped without it; the hash gate itself needs none.
+/// </summary>
+public sealed class MavlinkGenerateTests : IDisposable
+{
+    private static readonly string RepoRoot = FindRepoRoot();
+    private static readonly string UpstreamXml = Path.Combine(RepoRoot, "external", "mavlink", "message_definitions", "v1.0");
+    private static readonly bool HasPython = Python.Find(null) is not null;
+
+    // The generator as the package ships it: only MavlinkGenerate.GeneratorFiles, copied out of the
+    // submodule. A file the C# path imports but the list misses fails here, not in a consumer's build.
+    private static readonly string GeneratorPath = BundleGenerator();
+
+    private static string BundleGenerator()
+    {
+        string bundle = Path.Combine(Path.GetTempPath(), "mavlink-codegen-tests", "bundle-" + Guid.NewGuid().ToString("N"));
+
+        foreach (string file in MavlinkGenerate.GeneratorFiles)
+        {
+            string target = Path.Combine(bundle, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(RepoRoot, "external", file), target);
+        }
+
+        return bundle;
+    }
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mavlink-codegen-tests", Guid.NewGuid().ToString("N"));
+
+    public MavlinkGenerateTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    private const string AcmeXml = """
+        <?xml version="1.0"?>
+        <mavlink>
+          <include>common.xml</include>
+          <enums>
+            <enum name="MAV_CMD">
+              <entry value="42777" name="MAV_CMD_ACME_PING"><description>Ping.</description></entry>
+            </enum>
+          </enums>
+          <messages>
+            <message id="42778" name="ACME_STATUS">
+              <description>Status.</description>
+              <field type="uint8_t" name="frame" enum="MAV_FRAME">Frame.</field>
+              <field type="char[8]" name="label">Label.</field>
+            </message>
+          </messages>
+        </mavlink>
+        """;
+
+    private string WriteDialect(string name = "acme.xml", string xml = AcmeXml)
+    {
+        string dir = Path.Combine(_root, "defs");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, name);
+        File.WriteAllText(path, xml);
+        return path;
+    }
+
+    private (MavlinkGenerate Task, RecordingEngine Engine) CreateTask(string dialect, string? @namespace = "Acme.Mavlink", string? python = null)
+    {
+        var item = new TaskItem(dialect);
+        if (@namespace is not null)
+        {
+            item.SetMetadata("Namespace", @namespace);
+        }
+
+        var engine = new RecordingEngine();
+        var task = new MavlinkGenerate
+        {
+            BuildEngine = engine,
+            Dialects = [item],
+            GeneratedDirectory = Path.Combine(_root, "Generated"),
+            IntermediateDirectory = Path.Combine(_root, "obj"),
+            GeneratorPath = GeneratorPath,
+            IncludePaths = [UpstreamXml],
+            Python = python,
+            BuildInfoNamespace = "Acme.Mavlink",
+        };
+
+        return (task, engine);
+    }
+
+    private string Generated(string file) => Path.Combine(_root, "Generated", file);
+
+    // ---- generation ------------------------------------------------------------------------------
+
+    [Fact]
+    public void Generates_TheRootOnly_InItsNamespace_ReferringToCoresTypes()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        var (task, engine) = CreateTask(WriteDialect());
+
+        task.Execute().ShouldBeTrue(engine.Summary);
+
+        task.Regenerated.ShouldBeTrue();
+        task.GeneratedFiles.Select(f => Path.GetFileName(f.ItemSpec)).ShouldBe(["acme.g.cs", "MavlinkBuildInfo.g.cs"], ignoreOrder: true);
+        File.Exists(Generated("common.g.cs")).ShouldBeFalse("Emit=root does not regenerate includes");
+
+        string code = File.ReadAllText(Generated("acme.g.cs"));
+        code.ShouldContain("namespace Acme.Mavlink;");
+        code.ShouldContain("public global::MavLink.Net.Dialects.Common.MAV_FRAME frame;");
+        code.ShouldContain("public string label");
+        code.ShouldContain("public sealed class AcmeDialect");
+        engine.Messages.ShouldContain(m => m.Contains("RegisterDialect(AcmeDialect.Instance)"));
+    }
+
+    [Fact]
+    public void SecondRun_WithUnchangedInputs_DoesNothing_AndNeedsNoPython()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+        var written = File.GetLastWriteTimeUtc(Generated("acme.g.cs"));
+
+        var (again, engine) = CreateTask(dialect, python: Path.Combine(_root, "no-such-python.exe"));
+        again.Execute().ShouldBeTrue(engine.Summary);
+
+        again.Regenerated.ShouldBeFalse();
+        again.GeneratedFiles.Length.ShouldBe(2);
+        File.GetLastWriteTimeUtc(Generated("acme.g.cs")).ShouldBe(written);
+    }
+
+    [Fact]
+    public void LineEndingsAlone_DoNotTriggerRegeneration()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect(xml: AcmeXml.Replace("\r\n", "\n"));
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+
+        File.WriteAllText(dialect, AcmeXml.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+        var (again, engine) = CreateTask(dialect, python: Path.Combine(_root, "no-such-python.exe"));
+
+        again.Execute().ShouldBeTrue(engine.Summary);
+        again.Regenerated.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ChangedXml_Regenerates()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+
+        File.WriteAllText(dialect, AcmeXml.Replace("Status.", "Status, edited."));
+        var (again, engine) = CreateTask(dialect);
+
+        again.Execute().ShouldBeTrue(engine.Summary);
+        again.Regenerated.ShouldBeTrue();
+        File.ReadAllText(Generated("acme.g.cs")).ShouldContain("Status, edited.");
+    }
+
+    [Fact]
+    public void ChangedNamespace_Regenerates()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+
+        var (again, engine) = CreateTask(dialect, @namespace: "Other.Mavlink");
+
+        again.Execute().ShouldBeTrue(engine.Summary);
+        again.Regenerated.ShouldBeTrue();
+        File.ReadAllText(Generated("acme.g.cs")).ShouldContain("namespace Other.Mavlink;");
+    }
+
+    [Fact]
+    public void ChangedXml_WithoutPython_FailsWithAClearError()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+        File.WriteAllText(dialect, AcmeXml.Replace("Status.", "Status, edited."));
+
+        var (again, engine) = CreateTask(dialect, python: Path.Combine(_root, "no-such-python.exe"));
+
+        again.Execute().ShouldBeFalse();
+        engine.Errors.ShouldHaveSingleItem().Code.ShouldBe("MAVGEN010");
+    }
+
+    [Fact]
+    public void NoManifest_WithoutPython_FailsWithAClearError()
+    {
+        var (task, engine) = CreateTask(WriteDialect(), python: Path.Combine(_root, "no-such-python.exe"));
+
+        task.Execute().ShouldBeFalse();
+        engine.Errors.ShouldHaveSingleItem().Code.ShouldBe("MAVGEN010");
+    }
+
+    [Fact]
+    public void CollisionWithAnotherDialect_IsAWarningOnTheUsersFile()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        // 42001 is MAV_CMD_SOLO_BTN_FLY_CLICK in ardupilotmega.xml.
+        string dialect = WriteDialect(xml: AcmeXml.Replace("42777", "42001"));
+        var (task, engine) = CreateTask(dialect);
+        task.CheckAgainst = [new TaskItem(Path.Combine(UpstreamXml, "ardupilotmega.xml"))];
+
+        task.Execute().ShouldBeTrue(engine.Summary);
+
+        var warning = engine.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe("MAVGEN002");
+        warning.File.ShouldBe(dialect, "reported against the user's file, not the staged copy");
+    }
+
+    [Fact]
+    public void FilesNoLongerGenerated_AreRemoved_OthersAreLeftAlone()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        var (all, _) = CreateTask(dialect);
+        all.Dialects[0].SetMetadata("Emit", "all");
+        all.Execute().ShouldBeTrue();
+        File.Exists(Generated("common.g.cs")).ShouldBeTrue();
+        File.WriteAllText(Generated("HandWritten.cs"), "// mine");
+
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+
+        File.Exists(Generated("common.g.cs")).ShouldBeFalse();
+        File.Exists(Generated("acme.g.cs")).ShouldBeTrue();
+        File.Exists(Generated("HandWritten.cs")).ShouldBeTrue();
+    }
+
+    // ---- validation ------------------------------------------------------------------------------
+
+    [Fact]
+    public void MissingInclude_IsAnErrorNamingTheIncluder()
+    {
+        var (task, engine) = CreateTask(WriteDialect());
+        task.IncludePaths = [];
+
+        task.Execute().ShouldBeFalse();
+        var error = engine.Errors.ShouldHaveSingleItem();
+        error.Code.ShouldBe("MAVGEN023");
+        error.File.ShouldEndWith("acme.xml");
+    }
+
+    [Fact]
+    public void BadEmit_IsAnError()
+    {
+        var (task, engine) = CreateTask(WriteDialect());
+        task.Dialects[0].SetMetadata("Emit", "everything");
+
+        task.Execute().ShouldBeFalse();
+        engine.Errors.ShouldHaveSingleItem().Code.ShouldBe("MAVGEN025");
+    }
+
+    [Fact]
+    public void WrongGeneratorPath_IsAnError()
+    {
+        var (task, engine) = CreateTask(WriteDialect());
+        task.GeneratorPath = _root;
+
+        task.Execute().ShouldBeFalse();
+        engine.Errors.ShouldHaveSingleItem().Code.ShouldBe("MAVGEN030");
+    }
+
+    [Fact]
+    public void Package_BundlesEveryGeneratorFile()
+    {
+        string csproj = File.ReadAllText(Path.Combine(RepoRoot, "src", "MavLink.Net.CodeGen", "MavLink.Net.CodeGen.csproj"));
+
+        foreach (string file in MavlinkGenerate.GeneratorFiles)
+        {
+            // pymavlink/generator/mavcrc.py is packed from $(_PymavlinkSource)generator\mavcrc.py.
+            string source = "$(_PymavlinkSource)" + file.Substring("pymavlink/".Length).Replace('/', '\\');
+            csproj.ShouldContain(source, customMessage: $"{file} is hashed and imported but not packed");
+        }
+    }
+
+    [Fact]
+    public void FailingGenerator_IsOneErrorNamingTheCause()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        // A field type mavparse rejects.
+        var (task, engine) = CreateTask(WriteDialect(xml: AcmeXml.Replace("type=\"uint8_t\"", "type=\"uint9_t\"")));
+
+        task.Execute().ShouldBeFalse();
+
+        var error = engine.Errors.ShouldHaveSingleItem();
+        error.Code.ShouldBe("MAVGEN032");
+        error.Message!.ShouldNotContain("\n");
+        error.Message!.ShouldContain("uint9_t");
+    }
+
+    [Fact]
+    public void IncludeClosure_FollowsIncludesTransitively_RootFirst()
+    {
+        var closure = IncludeClosure.Resolve(WriteDialect(), [UpstreamXml]);
+
+        closure.Files.Select(Path.GetFileName).ShouldBe(["acme.xml", "common.xml", "standard.xml", "minimal.xml"]);
+    }
+
+    [Theory]
+    [InlineData("common", "Common")]
+    [InlineData("ASLUAV", "Asluav")]
+    [InlineData("all_dialects", "AllDialects")]
+    [InlineData("3dr", "_3dr")]
+    public void Pascal_MatchesTheGeneratorsDialectClassNames(string basename, string expected)
+        => MavlinkGenerate.Pascal(basename).ShouldBe(expected);
+
+    [Theory]
+    [InlineData(@"C:\d\acme.xml: warning MAVGEN001: message id 150 ...", false, "MAVGEN001", @"C:\d\acme.xml", 0)]
+    [InlineData(@"C:\d\acme.xml(12): warning MAVGEN002: MAV_CMD 42001 ...", false, "MAVGEN002", @"C:\d\acme.xml", 12)]
+    public void MavgenOutput_ParsesCanonicalDiagnostics(string line, bool isError, string code, string file, int lineNumber)
+    {
+        var d = MavgenOutput.Parse(line).ShouldNotBeNull();
+        d.IsError.ShouldBe(isError);
+        d.Code.ShouldBe(code);
+        d.File.ShouldBe(file);
+        d.Line.ShouldBe(lineNumber);
+    }
+
+    [Fact]
+    public void MavgenOutput_IgnoresOrdinaryLines_AndTheLxmlNotice()
+    {
+        MavgenOutput.Parse("Parsing common.xml").ShouldBeNull();
+        MavgenOutput.Parse("WARNING: Failed to import lxml module etree.").ShouldBeNull();
+    }
+
+    private static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "MavLink.Net.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Repo root not found.");
+    }
+
+    /// <summary>A build engine that records what the task logs.</summary>
+    private sealed class RecordingEngine : IBuildEngine
+    {
+        public List<BuildErrorEventArgs> Errors { get; } = [];
+
+        public List<BuildWarningEventArgs> Warnings { get; } = [];
+
+        public List<string> Messages { get; } = [];
+
+        public string Summary => string.Join("\n", Errors.Select(e => $"{e.Code}: {e.Message}").Concat(Warnings.Select(w => $"{w.Code}: {w.Message}")));
+
+        public bool ContinueOnError => false;
+
+        public int LineNumberOfTaskNode => 0;
+
+        public int ColumnNumberOfTaskNode => 0;
+
+        public string ProjectFileOfTaskNode => "test.csproj";
+
+        public bool BuildProjectFile(string projectFileName, string[] targetNames, IDictionary globalProperties, IDictionary targetOutputs) => true;
+
+        public void LogCustomEvent(CustomBuildEventArgs e) { }
+
+        public void LogErrorEvent(BuildErrorEventArgs e) => Errors.Add(e);
+
+        public void LogMessageEvent(BuildMessageEventArgs e) => Messages.Add(e.Message ?? string.Empty);
+
+        public void LogWarningEvent(BuildWarningEventArgs e) => Warnings.Add(e);
+    }
+}

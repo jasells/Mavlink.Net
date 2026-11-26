@@ -1,6 +1,6 @@
 ﻿root = true
 
-# Phase 0 temporary generated code (tools/Generate-TempCommon.ps1): not ours to fix.
+# Generated dialect code (MavLink.Net.CodeGen): XML doc quirks come from the upstream XML, not ours to fix.
 [src/MavLink.Net/Generated/**.cs]
 generated_code = true
 dotnet_diagnostic.CS1570.severity = none

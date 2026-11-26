@@ -1,0 +1,43 @@
+<Project>
+  <!--
+    Defaults for MavLink.Net.CodeGen. Every property can be set in the project before this is imported
+    (or in Directory.Build.props).
+
+    Usage, in a dialect project:
+      <ItemGroup>
+        <MavlinkDialect Include="message_definitions\acme.xml" Emit="root" Namespace="Acme.Mavlink" />
+      </ItemGroup>
+
+    MavlinkDialect metadata:
+      Emit          root (default): generate this file only; its includes come from the packages that
+                    already generate them (e.g. MavLink.Net for minimal/standard/common).
+                    all: also generate every included file.
+      Namespace     The root file's namespace. Default: its <namespace> element, else
+                    MavLink.Net.Dialects.<Name>. Included files always keep theirs, so typed fields refer
+                    to the included packages' types.
+      WireProtocol  2.0 (default) or 1.0.
+  -->
+  <PropertyGroup>
+    <!-- Committed output: the *.g.cs and MavlinkBuildInfo.g.cs, the hash gate. -->
+    <MavlinkGeneratedDir Condition="'$(MavlinkGeneratedDir)' == ''">$(MSBuildProjectDirectory)\Generated\</MavlinkGeneratedDir>
+
+    <!-- Searched for <include>d XML after the including file's folder: the bundled upstream definitions. -->
+    <MavlinkIncludePath Condition="'$(MavlinkIncludePath)' == ''">$(MSBuildThisFileDirectory)..\message_definitions\v1.0\</MavlinkIncludePath>
+
+    <!-- The folder holding the pymavlink package: the bundled generator. -->
+    <MavlinkGeneratorPath Condition="'$(MavlinkGeneratorPath)' == ''">$(MSBuildThisFileDirectory)..\tools\</MavlinkGeneratorPath>
+
+    <!-- Explicit Python 3 interpreter; empty searches py -3, python3, python, then per-user installs. -->
+    <MavlinkPython Condition="'$(MavlinkPython)' == ''"></MavlinkPython>
+
+    <!-- Warn (MAVGEN001/002) when a generated message id or MAV_CMD value is defined differently in
+         upstream all.xml. Add more MavlinkCheckAgainst items to check other dialects too. -->
+    <MavlinkCheckAgainstUpstream Condition="'$(MavlinkCheckAgainstUpstream)' == ''">true</MavlinkCheckAgainstUpstream>
+
+    <!-- After regenerating, remind the project to call MavlinkRegistry.RegisterDialect(...). -->
+    <MavlinkRegistrationHint Condition="'$(MavlinkRegistrationHint)' == ''">true</MavlinkRegistrationHint>
+
+    <!-- Generated payload structs declare fixed buffers. Code that uses them needs no unsafe context. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>
