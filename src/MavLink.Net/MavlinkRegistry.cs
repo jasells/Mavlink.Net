@@ -74,12 +74,26 @@ public readonly record struct MavlinkMessageInfo(uint MsgId,
     /// <param name="other"> The other entry. </param>
     /// <returns> True when they are interchangeable. </returns>
     public bool IsSameMessageAs(in MavlinkMessageInfo other)
+        => IsSameWireDefinitionAs(other) && PayloadType == other.PayloadType;
+
+    /// <summary>
+    /// Whether two entries put identical frames on the wire: same id, name, CRC_EXTRA and lengths.
+    /// <see cref="PayloadType"/> and <see cref="Dialect"/> are ignored.
+    /// </summary>
+    /// <remarks>
+    /// CRC_EXTRA is computed from the message name and every field's type and name, so two entries
+    /// that agree here decode each other's frames. Two generated copies of one message (say, the same
+    /// dialect generated into two assemblies) are wire-identical but different C# types; the registry
+    /// treats them as aliases rather than a conflict.
+    /// </remarks>
+    /// <param name="other"> The other entry. </param>
+    /// <returns> True when frames of one are valid frames of the other. </returns>
+    public bool IsSameWireDefinitionAs(in MavlinkMessageInfo other)
         => MsgId == other.MsgId
            && Name == other.Name
            && CrcExtra == other.CrcExtra
            && PayloadLength == other.PayloadLength
-           && MinPayloadLength == other.MinPayloadLength
-           && PayloadType == other.PayloadType;
+           && MinPayloadLength == other.MinPayloadLength;
 }
 
 /// <summary>
@@ -143,6 +157,13 @@ public static class MavlinkRegistry
     /// <inheritdoc cref="MavlinkMessageTable.RegisterDialect(IMavlinkDialect, MavlinkConflictPolicy)"/>
     public static MavlinkRegistrationResult RegisterDialect(IMavlinkDialect dialect, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
         => Default.RegisterDialect(dialect, policy);
+
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterDialect(IMavlinkDialect, Func{MavlinkMessageInfo, bool}, Func{MavlinkCommandInfo, bool}?, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterDialect(IMavlinkDialect dialect,
+                                                            Func<MavlinkMessageInfo, bool> includeMessage,
+                                                            Func<MavlinkCommandInfo, bool>? includeCommand = null,
+                                                            MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterDialect(dialect, includeMessage, includeCommand, policy);
 
     /// <inheritdoc cref="MavlinkMessageTable.RegisterMessage{T}(MavlinkConflictPolicy)"/>
     public static MavlinkRegistrationResult RegisterMessage<T>(MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
@@ -271,6 +292,38 @@ public sealed class MavlinkMessageTable
         return Apply(dialect, dialect.Messages, dialect.Commands, policy);
     }
 
+    /// <summary>
+    /// Registers the messages and commands of a dialect that pass the filters, in one step, and lists
+    /// the dialect in <see cref="Dialects"/>.
+    /// </summary>
+    /// <remarks>
+    /// For the rare case where a dialect you don't control reuses an id you need to keep, e.g.
+    /// <c>RegisterDialect(VendorDialect.Instance, m => m.MsgId != 150)</c>. Ids are meant to be unique
+    /// across dialects; prefer fixing the dialect.
+    /// </remarks>
+    /// <param name="dialect"> The dialect. </param>
+    /// <param name="includeMessage"> Which messages to register. </param>
+    /// <param name="includeCommand"> Which commands to register; null for all. </param>
+    /// <param name="policy"> What to do when an id is already registered differently. </param>
+    /// <returns> What changed, including any conflicts and how they were resolved. </returns>
+    /// <exception cref="MavlinkRegistrationException">
+    /// <paramref name="policy"/> is <see cref="MavlinkConflictPolicy.Throw"/> and an entry conflicts.
+    /// Nothing is registered.
+    /// </exception>
+    public MavlinkRegistrationResult RegisterDialect(IMavlinkDialect dialect,
+                                                     Func<MavlinkMessageInfo, bool> includeMessage,
+                                                     Func<MavlinkCommandInfo, bool>? includeCommand = null,
+                                                     MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        ArgumentNullException.ThrowIfNull(includeMessage);
+
+        return Apply(dialect,
+                     [.. dialect.Messages.Where(includeMessage)],
+                     [.. includeCommand is null ? dialect.Commands : dialect.Commands.Where(includeCommand)],
+                     policy);
+    }
+
     /// <summary>Registers a self-describing generated message struct.</summary>
     /// <typeparam name="T"> The generated payload struct. </typeparam>
     /// <param name="policy"> What to do when the id is already registered differently. </param>
@@ -371,7 +424,9 @@ public sealed class MavlinkMessageTable
             // table untouched. Entries apply in order, so within one batch the last entry for an id wins
             // as well.
             var byId = new Dictionary<uint, MavlinkMessageInfo>(current.ById);
+            var idByType = new Dictionary<Type, uint>(current.IdByType);
             int messagesAdded = 0;
+            int aliased = 0;
 
             foreach (var message in messages)
             {
@@ -386,6 +441,24 @@ public sealed class MavlinkMessageTable
                         continue;
                     }
 
+                    // Same frames, different C# struct: not a conflict. The existing entry stays the
+                    // id's canonical payload type, and the new type also maps to the id. Both decode
+                    // the same bytes, so FilterByType/Payload/TryWrite work with either.
+                    if (existing.IsSameWireDefinitionAs(message))
+                    {
+                        if (!idByType.TryGetValue(message.PayloadType, out uint mapped) || mapped != message.MsgId)
+                        {
+                            idByType[message.PayloadType] = message.MsgId;
+                            aliased++;
+                        }
+                        else
+                        {
+                            unchanged++;
+                        }
+
+                        continue;
+                    }
+
                     var conflict = Resolve(policy, MavlinkRegistrationKind.Message, message.MsgId, Describe(existing), Describe(message));
                     conflicts.Add(conflict);
 
@@ -393,9 +466,16 @@ public sealed class MavlinkMessageTable
                     {
                         continue;
                     }
+
+                    // The replaced definition's struct and any aliases of it no longer describe this id.
+                    foreach (var stale in idByType.Where(p => p.Value == message.MsgId).Select(p => p.Key).ToList())
+                    {
+                        idByType.Remove(stale);
+                    }
                 }
 
                 byId[message.MsgId] = message;
+                idByType[message.PayloadType] = message.MsgId;
                 messagesAdded++;
             }
 
@@ -435,19 +515,12 @@ public sealed class MavlinkMessageTable
                                    dialect is null ? "" : $" ({dialect.Name})", conflict);
             }
 
-            var result = new MavlinkRegistrationResult(messagesAdded + commandsAdded, unchanged, conflicts);
+            var result = new MavlinkRegistrationResult(messagesAdded + commandsAdded, unchanged, conflicts) { Aliased = aliased };
             bool newDialect = dialect is not null && !current.Dialects.Any(d => ReferenceEquals(d, dialect) || d.Name == dialect.Name);
 
-            if (messagesAdded == 0 && commandsAdded == 0 && !newDialect)
+            if (messagesAdded == 0 && commandsAdded == 0 && aliased == 0 && !newDialect)
             {
                 return result;
-            }
-
-            // Rebuilt from the final id table, so a replaced struct no longer maps to the id it lost.
-            var idByType = new Dictionary<Type, uint>(byId.Count);
-            foreach (var (id, info) in byId)
-            {
-                idByType[info.PayloadType] = id;
             }
 
             _snapshot = new Snapshot(

@@ -50,6 +50,30 @@ public struct RegistryEntryA;
 /// <summary>Structs used only as registry entries; never sent.</summary>
 public struct RegistryEntryB;
 
+/// <summary>Structs used only as registry entries; never sent.</summary>
+public struct RegistryEntryC;
+
+/// <summary>
+/// A second generated copy of <see cref="SelfDescribedPing"/>: a different C# type with the same wire
+/// definition, as when one dialect is generated into two assemblies.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct SelfDescribedPingCopy : IMavlinkMessage<SelfDescribedPingCopy>
+{
+    public uint seq;
+    public float value;
+
+    public static uint MsgId => 42001;
+
+    public static byte CrcExtra => 77;
+
+    public static int PayloadLength => 8;
+
+    public static int MinPayloadLength => 8;
+
+    public static string Name => "TEST_SELF_DESCRIBED_PING";
+}
+
 /// <summary>A small dialect, registered explicitly.</summary>
 public sealed class RegistryTestDialect : IMavlinkDialect
 {
@@ -194,6 +218,111 @@ public sealed class MavlinkRegistryTests
         table.TryGet(42200, out var kept).ShouldBeTrue();
         kept.Dialect.ShouldBe("first");
         table.Dialects.Count.ShouldBe(2);
+    }
+
+    // ---- aliases: same wire definition, different C# type ----------------------------------------------
+
+    [Fact]
+    public void Register_SameWireDefinition_FromAnotherType_IsAnAlias_NotAConflict()
+    {
+        var table = new MavlinkMessageTable();
+        table.RegisterMessage(Entry(42350, "SAME", 7, typeof(RegistryEntryA)));
+        int version = table.Version;
+
+        var result = table.RegisterMessage(Entry(42350, "SAME", 7, typeof(RegistryEntryB)));
+
+        result.HasConflicts.ShouldBeFalse();
+        result.Aliased.ShouldBe(1);
+        result.Added.ShouldBe(0);
+        table.Version.ShouldNotBe(version, "the new type mapping is a change");
+
+        table.TryGet(42350, out var info).ShouldBeTrue();
+        info.PayloadType.ShouldBe(typeof(RegistryEntryA), "the first registration stays canonical");
+        table.TryGetId(typeof(RegistryEntryA), out uint a).ShouldBeTrue();
+        table.TryGetId(typeof(RegistryEntryB), out uint b).ShouldBeTrue();
+        a.ShouldBe(42350u);
+        b.ShouldBe(42350u);
+
+        var again = table.RegisterMessage(Entry(42350, "SAME", 7, typeof(RegistryEntryB)));
+        again.Aliased.ShouldBe(0);
+        again.Unchanged.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Register_SameIdAndType_ButDifferentWire_IsStillAConflict()
+    {
+        var table = new MavlinkMessageTable();
+        table.RegisterMessage(Entry(42351, "SAME", 7, typeof(RegistryEntryA)));
+
+        // Same name and length, different CRC_EXTRA: frames of one fail the other's checksum.
+        var result = table.RegisterMessage(Entry(42351, "SAME", 8, typeof(RegistryEntryB)));
+
+        result.Aliased.ShouldBe(0);
+        result.Conflicts.ShouldHaveSingleItem().Outcome.ShouldBe(MavlinkConflictOutcome.Replaced);
+    }
+
+    [Fact]
+    public void Replacing_AnAliasedId_UnmapsEveryAlias()
+    {
+        var table = new MavlinkMessageTable();
+        table.RegisterMessage(Entry(42352, "SAME", 7, typeof(RegistryEntryA)));
+        table.RegisterMessage(Entry(42352, "SAME", 7, typeof(RegistryEntryB)));
+
+        table.RegisterMessage(Entry(42352, "DIFFERENT", 9, typeof(RegistryEntryC))).HasConflicts.ShouldBeTrue();
+
+        table.TryGetId(typeof(RegistryEntryA), out _).ShouldBeFalse();
+        table.TryGetId(typeof(RegistryEntryB), out _).ShouldBeFalse();
+        table.TryGetId(typeof(RegistryEntryC), out uint c).ShouldBeTrue();
+        c.ShouldBe(42352u);
+    }
+
+    [Fact]
+    public void TwoGeneratedCopies_DecodeEachOthersFrames()
+    {
+        // The frame reader uses the process-wide registry. Either copy may already be registered by
+        // another test; the second registration must be an alias, never a conflict.
+        MavlinkRegistry.RegisterMessage<SelfDescribedPing>(MavlinkConflictPolicy.Throw);
+        MavlinkRegistry.RegisterMessage<SelfDescribedPingCopy>(MavlinkConflictPolicy.Throw).HasConflicts.ShouldBeFalse();
+        MavlinkRegistry.TryGetId(typeof(SelfDescribedPing), out _).ShouldBeTrue();
+        MavlinkRegistry.TryGetId(typeof(SelfDescribedPingCopy), out _).ShouldBeTrue();
+
+        // Written as one copy...
+        var sent = new SelfDescribedPingCopy { seq = 11, value = 2.5f };
+        Span<byte> frame = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];
+        MavlinkFrameWriter.TryWrite(in sent, frame, 1, 1, 0, out int written).ShouldBeTrue();
+
+        // ...and read as the other: same id, CRC_EXTRA and layout.
+        MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out var message, out _).ShouldBe(MavlinkFrameStatus.Ok);
+        var received = message.Payload<SelfDescribedPing>();
+        received.seq.ShouldBe(11u);
+        received.value.ShouldBe(2.5f);
+    }
+
+    // ---- filtered dialect registration -------------------------------------------------------------
+
+    [Fact]
+    public void RegisterDialect_WithFilters_RegistersOnlyWhatPasses_AndListsTheDialect()
+    {
+        var table = new MavlinkMessageTable();
+
+        var result = table.RegisterDialect(RegistryTestDialect.Instance, m => m.MsgId != 42101, c => c.Id != 42100);
+
+        result.Added.ShouldBe(1);
+        table.TryGet(42100, out _).ShouldBeTrue();
+        table.TryGet(42101, out _).ShouldBeFalse();
+        table.TryGetCommand(42100, out _).ShouldBeFalse();
+        table.Dialects.ShouldHaveSingleItem().ShouldBeSameAs(RegistryTestDialect.Instance);
+    }
+
+    [Fact]
+    public void RegisterDialect_WithMessageFilterOnly_KeepsAllCommands()
+    {
+        var table = new MavlinkMessageTable();
+
+        table.RegisterDialect(RegistryTestDialect.Instance, m => m.MsgId == 42100);
+
+        table.Count.ShouldBe(1);
+        table.TryGetCommand(42100, out _).ShouldBeTrue();
     }
 
     [Fact]

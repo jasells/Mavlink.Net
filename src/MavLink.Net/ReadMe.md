@@ -175,20 +175,90 @@ first used. Nothing else registers itself, so the order you call in is the order
 
 ```csharp
 MavlinkRegistry.RegisterDialect(DevelopmentDialect.Instance);
-MavlinkRegistry.RegisterDialect(MyCompanyDialect.Instance);
+MavlinkRegistry.RegisterDialect(MyCustomDialect.Instance);
 
 // Or piece by piece:
 MavlinkRegistry.RegisterMessage<mavlink_my_message_t>();
-MavlinkRegistry.RegisterMessages(MyCompanyDialect.Instance.Messages);
-MavlinkRegistry.RegisterCommand(MY_CMD.DO_MY_THING);
-MavlinkRegistry.RegisterCommands(MyCompanyDialect.Instance.Commands);
+MavlinkRegistry.RegisterMessages(MyCustomDialect.Instance.Messages);
+MavlinkRegistry.RegisterCommand(MY_CMD.DO_MY_THING);  // a single custom command
+// All commands in the custom dialect. Keyed by MAV_CMD id, not by name.
+MavlinkRegistry.RegisterCommands(MyCustomDialect.Instance.Commands);
 ```
 
-Message and command ids are meant to be unique across dialects (upstream guarantees it for its own),
-so registering several -- PX4's `development` and ArduPilot's `ardupilotmega` for a mixed fleet -- is
-simply a union. If an id *is* already registered differently, **the last registration wins**. The
-conflict is reported in the returned `MavlinkRegistrationResult` (`HasConflicts`, `Conflicts`) and
-traced as a warning; pass `MavlinkConflictPolicy.KeepExisting` or `Throw` to change that. Overriding is
-supported but not recommended: give a custom message or command its own id. Replacing a message changes
-its CRC_EXTRA, so frames from any peer still using the original definition fail with a checksum
-mismatch. The generator warns about such collisions at build time (`--cs-check-against`).
+### Ids, conflicts, and when the rules bend
+
+> **Design rule: don't reuse ids.** In MAVLink a message id or MAV_CMD value means one thing across
+> every dialect. Upstream reserves id ranges per dialect (see `all.xml`) to guarantee it. Give a custom
+> message or command an id from your own range. Everything below describes how this library copes when
+> that rule is broken. It is resilience, not a feature to design around.
+
+**The id is the key.** Both tables, messages by message id and commands by MAV_CMD value, are keyed by
+id, as on the wire. Registering an id that is already present compares the two definitions:
+
+| Same id, and... | Outcome | Reported as |
+|---|---|---|
+| identical definition (re-registering the same dialect) | no-op | `Unchanged` |
+| **message:** same wire definition (name, CRC_EXTRA, lengths), different C# struct | **alias**: both structs work, the first stays canonical | `Aliased` |
+| **message:** different wire definition | **conflict** | `Conflicts` |
+| **command:** same name, different description | no-op; the first description stays | `Unchanged` |
+| **command:** different name | **conflict** | `Conflicts` |
+
+**Why the wire definition decides.** A frame carries only the message id. The receiver checks it with
+CRC_EXTRA, a seed computed from the message name and every field's type and name, **_order-dependent_** (via CRC_EXTRA). Two definitions that
+differ there can't read each other's frames: whichever isn't registered fails with a checksum mismatch.
+For commands, only the id goes on the wire; the name is the only thing that can tell two definitions apart.
+
+**Conflicts: the last registration wins.** Under the default `MavlinkConflictPolicy.Replace` the new entry
+replaces the old one. The conflict is listed in the returned `MavlinkRegistrationResult` (`HasConflicts`,
+`Conflicts`) and traced as a warning. `KeepExisting` keeps the first, and `Throw` refuses and changes
+nothing. The CodeGen package warns about the same collisions at build time (MAVGEN001/002, from
+`--cs-check-against`).
+
+Check the result at startup, so a collision shows up in your log rather than as dropped frames later:
+
+```csharp
+var result = MavlinkRegistry.RegisterDialect(MyCustomDialect.Instance);
+
+foreach (var conflict in result.Conflicts)
+{
+    // e.g. "Message 150: ACME_STATUS (...) replaced SENSOR_OFFSETS (...)"
+    log.Warn($"MAVLink id collision: {conflict}");
+}
+
+if (result.Aliased > 0)
+{
+    // Not an error: the same messages generated into another assembly. Usually means a dialect
+    // project generates its includes itself; Emit="root" avoids it.
+    log.Info($"{result.Aliased} MAVLink message(s) aliased to already-registered structs.");
+}
+
+// Or fail fast instead: Throw refuses the whole registration and changes nothing.
+MavlinkRegistry.RegisterDialect(MyCustomDialect.Instance, MavlinkConflictPolicy.Throw);
+```
+
+Each `MavlinkRegistrationConflict` carries `Kind` (message or command), `Id`, both definitions
+(`Existing`, `Incoming`), and `Outcome` (`Replaced` or `KeptExisting`).
+
+**Where the rules bend:**
+- **Several dialects in one process.** Upstream dialects never collide, so a PX4 + ArduPilot fleet simply
+  registers `development` and `ardupilotmega` together. The result is a union.
+- **The same dialect generated twice.** This happens when two assemblies each generate the same XML,
+  e.g. an extension that generates `common` itself, or two vendor packages each shipping a copy of one
+  dialect. Their structs are different C# types ( different C#-namespaces, same name ) with identical wire definitions, so they are aliases,
+  not conflicts. Sending with either works (each reads its own id and CRC_EXTRA), and receiving decodes
+  into either through `FilterByType<T>`/`Payload<T>`. The registry's canonical `PayloadType` for the id
+  is the first one registered. Better: generate only your own file (`Emit="root"`, the default) and use
+  MavLink.Net's types for what you include.
+- **A dialect you don't control reuses an id you need.** Register it without the offending entries; the
+  dialect is still listed in `MavlinkRegistry.Dialects`:
+  ```csharp
+  MavlinkRegistry.RegisterDialect(VendorDialect.Instance,
+                                  includeMessage: m => m.MsgId != 150,
+                                  includeCommand: c => c.Id != 42001);
+  ```
+  `RegisterMessages`/`RegisterCommands` take any `IEnumerable`, so LINQ filters work there too.
+- **Deliberately overriding a definition** is supported (`Replace`), but every peer must agree on it.
+  Anything still sending the original definition is dropped with a checksum mismatch.
+- **Conflicting dialects on two vehicles on one link** (vehicle A means one thing by id 150, vehicle B
+  another) is the one case a single registry can't serve. Renumbering in one of the dialect XMLs is the
+  fix. This library and the companion code-gen task are designed to make that easy. 

@@ -144,6 +144,13 @@ public sealed record MavlinkRegistrationConflict(MavlinkRegistrationKind Kind,
 /// <param name="Conflicts"> Ids that were registered differently, and how each was resolved. </param>
 public sealed record MavlinkRegistrationResult(int Added, int Unchanged, IReadOnlyList<MavlinkRegistrationConflict> Conflicts)
 {
+    /// <summary>
+    /// Gets how many messages were wire-identical to a registered one but a different C# struct (e.g. the
+    /// same dialect generated into two assemblies). Not a conflict: the registered entry stays, and the
+    /// new struct also maps to its id, so both work.
+    /// </summary>
+    public int Aliased { get; init; }
+
     /// <summary>Gets whether any id was already registered differently.</summary>
     public bool HasConflicts => Conflicts.Count > 0;
 }
