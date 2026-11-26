@@ -10,8 +10,8 @@ public interface IMavCommander
     byte TargetSystem { get; }
 
     void Dispose();
-    Task<(CommandOutcome Ack, MavlinkMessageFrame? Message)> RequestMessageAsync(uint messageId, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
-    Task<(CommandOutcome Ack, MavlinkMessage<T>? Message)> RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default) where T : struct;
+    Task<MessageRequestOutcome> RequestMessageAsync(uint messageId, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<MessageRequestOutcome<T>> RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default) where T : struct, IMavlinkMessage<T>;
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode, byte subMode = 0, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
@@ -423,9 +423,10 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// </param>
     /// <param name="cancellationToken"> Abandons the wait early. </param>
     /// <returns>
-    /// The acknowledgement outcome and the frame. The frame is null if it did not arrive, and the
-    /// outcome's <see cref="CommandOutcome.Result"/> is null if the acknowledgement did not -- the
-    /// two are independent, because the response can and does overtake its own acknowledgement.
+    /// The acknowledgement and the frame. <see cref="MessageRequestOutcome.Message"/> is null if the
+    /// frame did not arrive, and <see cref="CommandOutcome.Result"/> on <see cref="MessageRequestOutcome.Ack"/>
+    /// is null if the acknowledgement did not -- the two are independent, because the response can and
+    /// does overtake its own acknowledgement. Type it with <see cref="MessageRequestOutcome.As{T}"/>.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="timeout"/> is too small to observe a reply. Nothing is transmitted in that
@@ -437,7 +438,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// in either case. The two are distinguishable from the exception message, which names whichever
     /// object was disposed.
     /// </exception>
-    public async Task<(CommandOutcome Ack, MavlinkMessageFrame? Message)>
+    public async Task<MessageRequestOutcome>
                 RequestMessageAsync(uint messageId,
                                     TimeSpan? timeout = null,
                                     CancellationToken cancellationToken = default)
@@ -460,8 +461,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
                                  ? Timeout.InfiniteTimeSpan
                                  : wait * Math.Max(Attempts, 1));
 
-        // Armed first. Matches on the raw frame so any message id works, including the 102 whose
-        // payload structs cannot satisfy an unmanaged constraint.
+        // Armed first. Matches on the raw frame so any message id works, registered or not.
         var response = _listener.Messages
                                 .Where(m => m.MsgId == messageId && m.SystemId == TargetSystem)
                                 .FirstAsync()
@@ -491,18 +491,18 @@ public sealed class MavCommander : IDisposable, IMavCommander
 
         try
         {
-            return (ack, await response.ConfigureAwait(false));
+            return new(ack, await response.ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // Only our deadline fired. A caller cancel still propagates, same as NextAsync.
-            return (ack, null);
+            return new(ack, null);
         }
         catch (InvalidOperationException) when (_listener.IsDisposed)
         {
             // The listener was disposed under this wait, so the stream ended rather than delivering.
             // Reported as "no message", the same as a timeout, for the reasons set out in NextAsync.
-            return (ack, null);
+            return new(ack, null);
         }
     }
 
@@ -512,29 +512,21 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// </summary>
     /// <remarks>
     /// The typed form of <see cref="RequestMessageAsync(uint, TimeSpan?, CancellationToken)"/>. The id
-    /// comes from <typeparamref name="T"/> itself when it is a self-describing generated struct, or from
-    /// the registry otherwise.
+    /// comes from <typeparamref name="T"/> itself, so the dialect needs no registration to send the
+    /// request; receiving the reply still does, because the frame reader has only the wire id to go on.
     /// </remarks>
     /// <typeparam name="T"> The generated payload struct to ask for. </typeparam>
     /// <param name="timeout"> As <see cref="RequestMessageAsync(uint, TimeSpan?, CancellationToken)"/>. </param>
     /// <param name="cancellationToken"> Abandons the wait early. </param>
-    /// <returns> The acknowledgement outcome and the typed message, null if it did not arrive. </returns>
-    /// <exception cref="ArgumentException">
-    /// <typeparamref name="T"/> is not a registered or self-describing message. Nothing is transmitted.
-    /// </exception>
-    public async Task<(CommandOutcome Ack, MavlinkMessage<T>? Message)>
+    /// <returns> The acknowledgement and the typed message, null if it did not arrive. </returns>
+    public async Task<MessageRequestOutcome<T>>
                 RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
-        where T : struct
+        where T : struct, IMavlinkMessage<T>
     {
-        if (!MessageMetadata<T>.TryGetId(out uint messageId))
-        {
-            throw new ArgumentException(
-                $"{typeof(T).FullName} is not a registered MAVLink message. Register its dialect first.", nameof(T));
-        }
+        var outcome = await RequestMessageAsync(T.MsgId, timeout, cancellationToken).ConfigureAwait(false);
 
-        var (ack, frame) = await RequestMessageAsync(messageId, timeout, cancellationToken).ConfigureAwait(false);
-
-        return (ack, frame is { } f ? new MavlinkMessage<T>(f) : null);
+        // The untyped request matched on T.MsgId, so the id check in As<T> cannot fail here.
+        return outcome.As<T>();
     }
 
     private readonly BroadcastListener _listener;
