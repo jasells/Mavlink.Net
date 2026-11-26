@@ -262,3 +262,4 @@ __pycache__/
 # MavLink.Net extensible rework
 # Repo-level scratch: pymavlink venv, mavgen staging.
 /obj/
+/mavlink-net-extensible.md
