@@ -197,7 +197,7 @@ public class BroadcastListenerDisposalTests
     {
         using var listener = new BroadcastListener(BasePort + 3);
 
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromSeconds(30),
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -261,7 +261,7 @@ public class BroadcastListenerDisposalTests
         listener.Dispose();
 
         var thrown = Should.Throw<ObjectDisposedException>(
-            () => listener.Send(new MAVLink.mavlink_heartbeat_t()));
+            () => listener.Send(new mavlink_heartbeat_t()));
 
         thrown.ObjectName.ShouldBe(ListenerName);
     }
@@ -291,9 +291,9 @@ public class BroadcastListenerDisposalTests
             "PacketRx" => () => _ = listener.PacketRx,
             "SocketErrors" => () => _ = listener.SocketErrors,
             "FrameErrors" => () => _ = listener.FrameErrors,
-            "FilterByType" => () => _ = listener.FilterByType<MAVLink.mavlink_attitude_t>(),
-            "SubscribeTo" => () => _ = listener.SubscribeTo<MAVLink.mavlink_attitude_t>(_ => { }),
-            "Latest" => () => _ = listener.Latest<MAVLink.mavlink_attitude_t>(),
+            "FilterByType" => () => _ = listener.FilterByType<mavlink_attitude_t>(),
+            "SubscribeTo" => () => _ = listener.SubscribeTo<mavlink_attitude_t>(_ => { }),
+            "Latest" => () => _ = listener.Latest<mavlink_attitude_t>(),
             _ => throw new ArgumentOutOfRangeException(nameof(entryPoint), entryPoint, "unknown entry point"),
         };
 
@@ -310,7 +310,7 @@ public class BroadcastListenerDisposalTests
     {
         var listener = new BroadcastListener(BasePort + 16);
 
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromSeconds(30),
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -374,7 +374,7 @@ public class BroadcastListenerDisposalTests
     {
         var listener = new BroadcastListener(BasePort + 20);
 
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromSeconds(30),
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -416,7 +416,7 @@ public class BroadcastListenerDisposalTests
 
         using var counter = listener.Messages.Subscribe(_ => { });
 
-        var pending = listener.NextAsync<MAVLink.mavlink_heartbeat_t>(
+        var pending = listener.NextAsync<mavlink_heartbeat_t>(
             TimeSpan.FromSeconds(30),
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -468,7 +468,7 @@ public class BroadcastListenerDisposalTests
             {
                 // Armed and deliberately abandoned, which is what MavCommander does on a failed
                 // attempt and what the integration tests leave behind between cases.
-                _ = listener.NextAsync<MAVLink.mavlink_heartbeat_t>(
+                _ = listener.NextAsync<mavlink_heartbeat_t>(
                     TimeSpan.FromSeconds(30),
                     cancellationToken: TestContext.Current.CancellationToken);
 

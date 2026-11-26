@@ -1,5 +1,4 @@
 using MavLink.Net.Utilities;
-using static MAVLink;
 
 namespace MavLink.Net;
 
@@ -91,7 +90,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
                              IPEndPoint? defaultTarget = null,
                              TimeSpan? stateFreshness = null,
                              byte systemId = 255,
-                             byte componentId = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
+                             byte componentId = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
         => Listener = new BroadcastListener(localPort, localAddress, stateFreshness, systemId, componentId)
         {
             DefaultTarget = defaultTarget,
@@ -129,7 +128,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// One value for both so commands and telemetry cannot end up pointed at different components of
     /// the same system.
     /// </remarks>
-    public byte TargetComponent { get; init; } = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
+    public byte TargetComponent { get; init; } = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
 
     /// <summary>
     /// Gets whether <see cref="Commander"/> runs a <see cref="GcsHeartbeat"/>. Default true.
@@ -204,7 +203,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// </para>
     /// <para>
     /// A timeout returns false rather than throwing, matching the rest of this library -- see
-    /// <see cref="BroadcastListener.NextAsync{T}"/> and <see cref="MavCommander.SendCommandAsync(MAVLink.MAV_CMD, MAVLink.mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
+    /// <see cref="BroadcastListener.NextAsync{T}"/> and <see cref="MavCommander.SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
     /// It is also the more useful contract: the interesting diagnostic for "no vehicle answered" is
     /// whether the simulator is running and the firewall rule is in place, and this assembly cannot
     /// know either. The caller can say so; it cannot.
@@ -234,7 +233,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
 
         try
         {
-            var first = await Listener.NextAsync<MAVLink.mavlink_heartbeat_t>(
+            var first = await Listener.NextAsync<mavlink_heartbeat_t>(
                 HandshakeTimeout,
                 systemId: null,
                 componentId: null,
@@ -297,16 +296,16 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// <see cref="BroadcastListener.Messages"/> describes. Use <see cref="BroadcastListener.Latest{T}"/>
     /// directly if you want current state and accept that caveat.
     /// </remarks>
-    public IObservable<MavlinkMessage<MAVLink.mavlink_heartbeat_t>> HeartbeatRx
-        => FilterForVehicle<MAVLink.mavlink_heartbeat_t>(TargetComponent);
+    public IObservable<MavlinkMessage<mavlink_heartbeat_t>> HeartbeatRx
+        => FilterForVehicle<mavlink_heartbeat_t>(TargetComponent);
 
     /// <summary>Gets the vehicle's SYS_STATUS stream: battery, load and sensor health.</summary>
-    public IObservable<MavlinkMessage<MAVLink.mavlink_sys_status_t>> SystemStatusRx
-        => FilterForVehicle<MAVLink.mavlink_sys_status_t>(TargetComponent);
+    public IObservable<MavlinkMessage<mavlink_sys_status_t>> SystemStatusRx
+        => FilterForVehicle<mavlink_sys_status_t>(TargetComponent);
 
     /// <summary>Gets the vehicle's ATTITUDE stream.</summary>
-    public IObservable<MavlinkMessage<MAVLink.mavlink_attitude_t>> AttitudeRx
-        => FilterForVehicle<MAVLink.mavlink_attitude_t>(TargetComponent);
+    public IObservable<MavlinkMessage<mavlink_attitude_t>> AttitudeRx
+        => FilterForVehicle<mavlink_attitude_t>(TargetComponent);
 
     /// <summary>Gets the vehicle's STATUSTEXT stream, from any of its components.</summary>
     /// <remarks>
@@ -314,8 +313,8 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// status text too, and a caller watching for messages wants all of them rather than only the
     /// autopilot's.
     /// </remarks>
-    public IObservable<MavlinkMessage<MAVLink.mavlink_statustext_t>> StatusTextRx
-        => FilterForVehicle<MAVLink.mavlink_statustext_t>(componentId: null);
+    public IObservable<MavlinkMessage<mavlink_statustext_t>> StatusTextRx
+        => FilterForVehicle<mavlink_statustext_t>(componentId: null);
 
     /// <summary>Gets the vehicle's PARAM_VALUE stream.</summary>
     /// <remarks>
@@ -325,8 +324,8 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// <c>PARAM_REQUEST_LIST</c> streams them all. To read or write a parameter, use
     /// <see cref="GetParameterAsync"/> and <see cref="SetParameterAsync"/> rather than this.
     /// </remarks>
-    public IObservable<MavlinkMessage<MAVLink.mavlink_param_value_t>> ParameterRx
-        => FilterForVehicle<MAVLink.mavlink_param_value_t>(TargetComponent);
+    public IObservable<MavlinkMessage<mavlink_param_value_t>> ParameterRx
+        => FilterForVehicle<mavlink_param_value_t>(TargetComponent);
 
     /// <summary>
     /// Builds a stream of one message type from the discovered vehicle.
@@ -581,7 +580,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
     /// <remarks>
     /// Sends PARAM_REQUEST_READ by name and waits for the matching PARAM_VALUE, retrying up to
     /// <see cref="Attempts"/> times. A timeout is reported in the outcome rather than thrown, as
-    /// <see cref="MavCommander.SendCommandAsync(MAVLink.MAV_CMD, MAVLink.mavlink_command_long_t, TimeSpan?, CancellationToken)"/> does: "we never heard back" is not "it failed".
+    /// <see cref="MavCommander.SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/> does: "we never heard back" is not "it failed".
     /// </remarks>
     /// <param name="name"> The <c>param_id</c>, at most <see cref="Param.MaxIdLength"/> characters. </param>
     /// <param name="forceRefresh"> Ask the vehicle even if the value is cached. </param>
@@ -616,9 +615,8 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             param_index = -1,
             target_system = TargetSystem!.Value,
             target_component = TargetComponent,
-            param_id = new byte[Param.MaxIdLength],
+            param_id = name,
         };
-        name.EncodeAscii(req.param_id);
 
         return await RequestByNameAsync(name, parameters, () => Listener.Send(in req), perAttempt, started, cancellationToken)
             .ConfigureAwait(false);
@@ -658,11 +656,10 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
         {
             target_system = TargetSystem!.Value,
             target_component = TargetComponent,
-            param_type = (byte)type,
+            param_type = type,
             param_value = value,
-            param_id = new byte[Param.MaxIdLength],
+            param_id = name,
         };
-        name.EncodeAscii(set.param_id);
 
         return await RequestByNameAsync(name, parameters, () => Listener.Send(in set), perAttempt, started, cancellationToken)
             .ConfigureAwait(false);
@@ -782,13 +779,12 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
                 break;
             }
 
-            // param_id is ignored when param_index >= 0, but the generated struct needs the buffer.
+            // param_id is ignored when param_index >= 0, so it is left empty.
             var readByIndex = new mavlink_param_request_read_t
             {
                 param_index = (short)i,
                 target_system = TargetSystem!.Value,
                 target_component = TargetComponent,
-                param_id = new byte[Param.MaxIdLength],
             };
 
             var received = await RequestAsync(
@@ -949,6 +945,13 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
         if (name.Length > Param.MaxIdLength)
         {
             throw new ArgumentOutOfRangeException(nameof(name), $"param_id must be ≤ {Param.MaxIdLength} characters.");
+        }
+
+        // MAVLink defines param_id as 7-bit ASCII, so one character is one byte and the length check
+        // above is the wire limit.
+        if (!System.Text.Ascii.IsValid(name))
+        {
+            throw new ArgumentException("param_id must be ASCII.", nameof(name));
         }
     }
     #endregion

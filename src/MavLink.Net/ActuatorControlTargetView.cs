@@ -1,7 +1,7 @@
 namespace MavLink.Net;
 
 /// <summary>
-/// Defines groups in <see cref="MAVLink.mavlink_actuator_control_target_t.group_mlx"/>
+/// Defines groups in <see cref="mavlink_actuator_control_target_t.group_mlx"/>
 /// </summary>
 public enum VtolActuatorGroup : byte
 {
@@ -80,7 +80,7 @@ public struct ActuatorControlTargetView
     /// them later.
     /// </remarks>
     /// <param name="msg"> The decoded payload. </param>
-    public ActuatorControlTargetView(MAVLink.mavlink_actuator_control_target_t msg) => Packet = msg;
+    public ActuatorControlTargetView(mavlink_actuator_control_target_t msg) => Packet = msg;
 
     /// <summary>
     /// Returns the sample as one fixed-width line, a labelled column per axis.
@@ -121,6 +121,6 @@ public struct ActuatorControlTargetView
     // the alignment this type promises. Runs once.
     private static readonly int GroupWidth = Enum.GetNames<VtolActuatorGroup>().Max(name => name.Length);
 
-    public MAVLink.mavlink_actuator_control_target_t Packet { get; set; }
+    public mavlink_actuator_control_target_t Packet { get; set; }
 
 }

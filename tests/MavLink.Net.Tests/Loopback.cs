@@ -37,10 +37,7 @@ internal static class Loopback
     internal static readonly TimeSpan NegativeWait = TimeSpan.FromMilliseconds(100);
 
     internal static byte[] AttitudeFrom(float roll, byte sysId, byte compId)
-        => new MAVLink.MavlinkParse().GenerateMAVLinkPacket20(
-            MAVLink.MAVLINK_MSG_ID.ATTITUDE,
-            new MAVLink.mavlink_attitude_t { roll = roll },
-            false, sysId, compId, 7);
+        => Frames.Encode(new mavlink_attitude_t { roll = roll }, sysId, compId, 7);
 
     internal static void Send(int port, float roll)
         => SendFrom(port, roll, sysId: 1, compId: 1);
@@ -56,12 +53,9 @@ internal static class Loopback
     /// payload type and the frame writer is already generic.
     /// </para>
     /// <para>
-    /// Note this encodes with <see cref="MavlinkFrameWriter"/>, the library's own writer, where
-    /// <see cref="AttitudeFrom"/> deliberately uses the upstream <c>MavlinkParse</c> generator
-    /// instead. That asymmetry is on purpose and worth keeping: the ATTITUDE path stays an
-    /// independent check that the reader agrees with an encoder it does not share code with, while
-    /// this one buys reach across the whole dialect. A test that cares about cross-encoder agreement
-    /// should use the former.
+    /// Encodes with <see cref="MavlinkFrameWriter"/>, as <see cref="AttitudeFrom"/> does. The
+    /// independent cross-encoder check (formerly pymavlink's generated <c>MavlinkParse</c>) moves to
+    /// the golden vectors in Phase 4.
     /// </para>
     /// </remarks>
     /// <typeparam name="T"> The generated payload struct to send. </typeparam>

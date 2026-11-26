@@ -1,5 +1,4 @@
 using MavLink.Net.Utilities;
-using static MAVLink;
 namespace MavLink.Net;
 
 public interface IMavCommander
@@ -70,7 +69,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// </param>
     public MavCommander(BroadcastListener listener,
                         byte targetSystem = 1,
-                        byte targetComponent = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1,
+                        byte targetComponent = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1,
                         bool sendHeartbeat = true)
         : this(listener, targetSystem, targetComponent, sendHeartbeat ? GcsHeartbeat.DefaultPeriod : null)
     {
@@ -156,7 +155,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// <returns>
     /// What the vehicle answered and what getting that answer cost. See <see cref="CommandOutcome"/>;
     /// a null <see cref="CommandOutcome.Result"/> means no acknowledgement arrived in time, which is
-    /// distinct from <see cref="MAVLink.MAV_RESULT.FAILED"/> on purpose: "we never heard back" and
+    /// distinct from <see cref="MAV_RESULT.FAILED"/> on purpose: "we never heard back" and
     /// "the vehicle refused" are different problems and want different follow-up.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -168,14 +167,14 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// in either case. The two are distinguishable from the exception message, which names whichever
     /// object was disposed.
     /// </exception>
-    public async Task<CommandOutcome> SendCommandAsync(MAVLink.MAV_CMD cmdId,
-                                                        MAVLink.mavlink_command_long_t command,
+    public async Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId,
+                                                        mavlink_command_long_t command,
                                                         TimeSpan? timeout = null,
                                                         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        command.command = (ushort)cmdId;
+        command.command = cmdId;
 
         if (command.target_system == 0)
         {
@@ -251,14 +250,14 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// This commander has been disposed, or the listener underneath it was. Nothing is transmitted
     /// in either case.
     /// </exception>
-    public async Task<CommandOutcome> SendCommandAsync(MAVLink.MAV_CMD cmdId,
-                                                        MAVLink.mavlink_command_int_t command,
+    public async Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId,
+                                                        mavlink_command_int_t command,
                                                         TimeSpan? timeout = null,
                                                         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        command.command = (ushort)cmdId;
+        command.command = cmdId;
 
         if (command.target_system == 0)
         {
@@ -300,7 +299,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// <param name="perAttempt"> The acknowledgement budget for each attempt. Already validated. </param>
     /// <param name="cancellationToken"> Abandons the wait early. </param>
     /// <returns> The outcome, including how many attempts it took. See <see cref="CommandOutcome"/>. </returns>
-    private async Task<CommandOutcome> SendWithRetriesAsync<T>(MAVLink.MAV_CMD cmdId,
+    private async Task<CommandOutcome> SendWithRetriesAsync<T>(MAV_CMD cmdId,
                                                                Func<int, T> forAttempt,
                                                                TimeSpan perAttempt,
                                                                CancellationToken cancellationToken)
@@ -324,10 +323,10 @@ public sealed class MavCommander : IDisposable, IMavCommander
             //
             // componentId is null because the ack comes from the autopilot component, not from
             // whichever component the stream is otherwise being filtered on.
-            var ack = _listener.NextAsync<MAVLink.mavlink_command_ack_t>(
+            var ack = _listener.NextAsync<mavlink_command_ack_t>(
                 perAttempt,
-                where: m => m.Payload.command == (ushort)cmdId
-                            && (MAVLink.MAV_RESULT)m.Payload.result != MAVLink.MAV_RESULT.IN_PROGRESS,
+                where: m => m.Payload.command == cmdId
+                            && m.Payload.result != MAV_RESULT.IN_PROGRESS,
                 systemId: TargetSystem,
                 componentId: null,
                 cancellationToken);
@@ -354,7 +353,7 @@ public sealed class MavCommander : IDisposable, IMavCommander
             {
                 // attempt is zero-based; the count of transmissions made is one more.
                 return new CommandOutcome(cmdId,
-                                          (MAVLink.MAV_RESULT)received.Value.Payload.result,
+                                          received.Value.Payload.result,
                                           attempt + 1,
                                           Stopwatch.GetElapsedTime(started));
             }
@@ -377,9 +376,9 @@ public sealed class MavCommander : IDisposable, IMavCommander
     /// <param name="subMode"> The custom sub mode. Only AUTO uses one. </param>
     /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
     /// <param name="cancellationToken"> Abandons the wait early. </param>
-    /// <returns> As <see cref="SendCommandAsync(MAVLink.MAV_CMD, MAVLink.mavlink_command_long_t, TimeSpan?, CancellationToken)"/>. </returns>
+    /// <returns> As <see cref="SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>. </returns>
     /// <exception cref="ObjectDisposedException">
-    /// This commander has been disposed. Surfaces through the returned task, as from <see cref="SendCommandAsync(MAVLink.MAV_CMD, MAVLink.mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
+    /// This commander has been disposed. Surfaces through the returned task, as from <see cref="SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
     /// </exception>
     public Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode,
                                                             byte subMode = 0,
@@ -472,8 +471,8 @@ public sealed class MavCommander : IDisposable, IMavCommander
 
         try
         {
-            ack = await SendCommandAsync(MAVLink.MAV_CMD.REQUEST_MESSAGE,
-                                        new MAVLink.mavlink_command_long_t { param1 = (uint)messageId },
+            ack = await SendCommandAsync(MAV_CMD.REQUEST_MESSAGE,
+                                        new mavlink_command_long_t { param1 = (uint)messageId },
                                         wait,
                                         cancellationToken).ConfigureAwait(false);
         }

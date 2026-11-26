@@ -1,12 +1,10 @@
 using System.Runtime.InteropServices;
 using MavLink.Net;
 
-[assembly: MavlinkDialect(typeof(UnitTests.RegistryTestDialect))]
-
 namespace UnitTests;
 
 /// <summary>
-/// A self-describing message, as split-layout generated code will emit. Id is in a range no upstream
+/// A self-describing message, as split-layout generated code emits. Id is in a range no upstream
 /// dialect uses.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -26,7 +24,7 @@ public struct SelfDescribedPing : IMavlinkMessage<SelfDescribedPing>
     public static string Name => "TEST_SELF_DESCRIBED_PING";
 }
 
-/// <summary>A plain struct, known only once registered. Like a legacy generated message.</summary>
+/// <summary>A plain struct, known only once registered.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public struct LateMessage
 {
@@ -36,16 +34,14 @@ public struct LateMessage
     public static readonly MavlinkMessageInfo Info = new(42002, "TEST_LATE", 13, 6, typeof(LateMessage)) { MinPayloadLength = 6 };
 }
 
-/// <summary>A message with a fixed-size array, so it is marshalled rather than blitted.</summary>
+/// <summary>A struct holding a reference, which can never be a payload.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct ArrayMessage
+public struct ManagedMessage
 {
     public ushort id;
-
-    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 10)]
     public byte[] text;
 
-    public static readonly MavlinkMessageInfo Info = new(42003, "TEST_ARRAY", 99, 12, typeof(ArrayMessage)) { MinPayloadLength = 12 };
+    public static readonly MavlinkMessageInfo Info = new(42003, "TEST_MANAGED", 99, 12, typeof(ManagedMessage)) { MinPayloadLength = 12 };
 }
 
 /// <summary>Structs used only as registry entries; never sent.</summary>
@@ -54,7 +50,7 @@ public struct RegistryEntryA;
 /// <summary>Structs used only as registry entries; never sent.</summary>
 public struct RegistryEntryB;
 
-/// <summary>A dialect found by <see cref="MavlinkMessageTable.RegisterFromAssembly"/>.</summary>
+/// <summary>A small dialect, registered explicitly.</summary>
 public sealed class RegistryTestDialect : IMavlinkDialect
 {
     public static RegistryTestDialect Instance { get; } = new();
@@ -82,42 +78,69 @@ internal sealed record AdHocDialect(string Name, IReadOnlyList<MavlinkMessageInf
     public string Namespace => "UnitTests";
 }
 
+/// <summary>A command enum, as a generated dialect declares one.</summary>
+public enum TestCommand : ushort
+{
+    [MavlinkDescription("Does the test thing.")]
+    DO_TEST_THING = 42500,
+
+    NEGATIVE_NEVER = 42501,
+}
+
 /// <summary>
-/// The runtime-registrable registry (Phase 1): registration, conflict policies, late registration
-/// after first use, and self-describing messages that need no registration to be written.
+/// The runtime-registrable registry: explicit registration, last-registration-wins conflict handling
+/// with reported results, late registration after first use, and self-describing messages that need
+/// no registration to be written.
 /// </summary>
 public sealed class MavlinkRegistryTests
 {
     private static MavlinkMessageInfo Entry(uint id, string name, byte crc, Type type) => new(id, name, crc, 4, type);
 
-    // ---- built-in dialect ------------------------------------------------------------------------
+    // ---- built-in dialects -----------------------------------------------------------------------
 
     [Fact]
-    public void Default_HasTheBuiltInCommonDialect()
+    public void Default_HasTheBuiltInDialects_InIncludeOrder()
     {
-        MavlinkRegistry.Dialects.ShouldContain(d => d.Name == "common");
+        MavlinkRegistry.Dialects.Take(3).Select(d => d.Name).ShouldBe(["minimal", "standard", "common"]);
 
         MavlinkRegistry.TryGet(0, out var heartbeat).ShouldBeTrue();
         heartbeat.Name.ShouldBe("HEARTBEAT");
-        heartbeat.Dialect.ShouldBe("common");
+        heartbeat.Dialect.ShouldBe("minimal");
+        heartbeat.PayloadType.ShouldBe(typeof(mavlink_heartbeat_t));
 
-        MavlinkRegistry.TryGet((uint)MAVLink.MAVLINK_MSG_ID.SYS_STATUS, out var sysStatus).ShouldBeTrue();
+        MavlinkRegistry.TryGet(mavlink_sys_status_t.MsgId, out var sysStatus).ShouldBeTrue();
+        sysStatus.Dialect.ShouldBe("common");
         sysStatus.MinPayloadLength.ShouldBeLessThan(sysStatus.PayloadLength, "SYS_STATUS has extension fields");
 
-        MavlinkRegistry.TryGetCommand((ushort)MAVLink.MAV_CMD.WAYPOINT, out var waypoint).ShouldBeTrue();
+        MavlinkRegistry.TryGetCommand((ushort)MAV_CMD.WAYPOINT, out var waypoint).ShouldBeTrue();
         waypoint.Name.ShouldBe("WAYPOINT");
         waypoint.Description.ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void CreateWithBuiltIns_GivesAnIndependentCopy()
+    {
+        var table = MavlinkMessageTable.CreateWithBuiltIns();
+
+        table.Count.ShouldBe(MavlinkMessageTable.CreateWithBuiltIns().Count);
+        table.RegisterDialect(RegistryTestDialect.Instance);
+
+        table.TryGet(42100, out _).ShouldBeTrue();
+        MavlinkMessageTable.CreateWithBuiltIns().TryGet(42100, out _).ShouldBeFalse();
     }
 
     // ---- isolated tables -------------------------------------------------------------------------
 
     [Fact]
-    public void Register_Dialect_MakesItsMessagesAndCommandsVisible()
+    public void RegisterDialect_MakesItsMessagesAndCommandsVisible()
     {
         var table = new MavlinkMessageTable();
 
-        table.Register(RegistryTestDialect.Instance).ShouldBeTrue();
+        var result = table.RegisterDialect(RegistryTestDialect.Instance);
 
+        result.Added.ShouldBe(3);
+        result.Unchanged.ShouldBe(0);
+        result.HasConflicts.ShouldBeFalse();
         table.Count.ShouldBe(2);
         table.TryGet(42100, out var a).ShouldBeTrue();
         a.Name.ShouldBe("TEST_A");
@@ -129,14 +152,30 @@ public sealed class MavlinkRegistryTests
     }
 
     [Fact]
+    public void RegisterMessages_And_RegisterCommands_TakeADialectsLists()
+    {
+        var table = new MavlinkMessageTable();
+
+        table.RegisterMessages(RegistryTestDialect.Instance.Messages).Added.ShouldBe(2);
+        table.RegisterCommands(RegistryTestDialect.Instance.Commands).Added.ShouldBe(1);
+
+        table.TryGet(42101, out _).ShouldBeTrue();
+        table.TryGetCommand(42100, out _).ShouldBeTrue();
+        table.Dialects.ShouldBeEmpty("only RegisterDialect lists a dialect");
+    }
+
+    [Fact]
     public void Register_Identical_IsANoOp()
     {
         var table = new MavlinkMessageTable();
-        table.Register(RegistryTestDialect.Instance);
+        table.RegisterDialect(RegistryTestDialect.Instance);
         int version = table.Version;
 
-        table.Register(RegistryTestDialect.Instance).ShouldBeFalse();
-        table.Register(RegistryTestDialect.Instance.Messages[0]).ShouldBeFalse();
+        var again = table.RegisterDialect(RegistryTestDialect.Instance);
+        again.Added.ShouldBe(0);
+        again.Unchanged.ShouldBe(3);
+        again.HasConflicts.ShouldBeFalse();
+        table.RegisterMessage(RegistryTestDialect.Instance.Messages[0]).Unchanged.ShouldBe(1);
 
         table.Version.ShouldBe(version);
         table.Dialects.Count.ShouldBe(1);
@@ -148,57 +187,30 @@ public sealed class MavlinkRegistryTests
         var table = new MavlinkMessageTable();
         var shared = Entry(42200, "SHARED", 5, typeof(RegistryEntryA));
 
-        table.Register(new AdHocDialect("first", [shared with { Dialect = "first" }], []));
+        table.RegisterDialect(new AdHocDialect("first", [shared with { Dialect = "first" }], []));
+        var result = table.RegisterDialect(new AdHocDialect("second", [shared with { Dialect = "second" }], []));
 
-        Should.NotThrow(() => table.Register(new AdHocDialect("second", [shared with { Dialect = "second" }], [])));
+        result.HasConflicts.ShouldBeFalse();
         table.TryGet(42200, out var kept).ShouldBeTrue();
         kept.Dialect.ShouldBe("first");
         table.Dialects.Count.ShouldBe(2);
     }
 
     [Fact]
-    public void Register_Conflict_ThrowsAndAppliesNothing()
+    public void Register_Conflict_DefaultsToReplace_AndReportsIt()
     {
         var table = new MavlinkMessageTable();
-        table.Register(Entry(42300, "ORIGINAL", 1, typeof(RegistryEntryA)));
-        int version = table.Version;
+        table.RegisterMessage(Entry(42320, "ORIGINAL", 1, typeof(RegistryEntryA)));
 
-        // The first entry is new and fine; the second conflicts. All or nothing: neither lands.
-        var dialect = new AdHocDialect(
-            "conflicting",
-            [Entry(42301, "NEW", 1, typeof(RegistryEntryB)), Entry(42300, "DIFFERENT", 2, typeof(RegistryEntryB))],
-            []);
+        var result = table.RegisterMessage(Entry(42320, "OVERRIDE", 2, typeof(RegistryEntryB)));
 
-        Should.Throw<MavlinkRegistrationException>(() => table.Register(dialect))
-              .Message.ShouldContain("42300");
-
-        table.TryGet(42301, out _).ShouldBeFalse();
-        table.Dialects.ShouldBeEmpty();
-        table.Version.ShouldBe(version);
-    }
-
-    [Fact]
-    public void Register_Conflict_KeepExisting_KeepsTheOriginal()
-    {
-        var table = new MavlinkMessageTable();
-        table.Register(Entry(42310, "ORIGINAL", 1, typeof(RegistryEntryA)));
-
-        table.Register(Entry(42310, "DIFFERENT", 2, typeof(RegistryEntryB)), MavlinkConflictPolicy.KeepExisting)
-             .ShouldBeFalse();
-
-        table.TryGet(42310, out var info).ShouldBeTrue();
-        info.Name.ShouldBe("ORIGINAL");
-        table.TryGetId(typeof(RegistryEntryB), out _).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void Register_Conflict_Replace_ReplacesAndRemapsTheType()
-    {
-        var table = new MavlinkMessageTable();
-        table.Register(Entry(42320, "ORIGINAL", 1, typeof(RegistryEntryA)));
-
-        table.Register(Entry(42320, "OVERRIDE", 2, typeof(RegistryEntryB)), MavlinkConflictPolicy.Replace)
-             .ShouldBeTrue();
+        result.Added.ShouldBe(1);
+        var conflict = result.Conflicts.ShouldHaveSingleItem();
+        conflict.Kind.ShouldBe(MavlinkRegistrationKind.Message);
+        conflict.Id.ShouldBe(42320u);
+        conflict.Outcome.ShouldBe(MavlinkConflictOutcome.Replaced);
+        conflict.Existing.ShouldContain("ORIGINAL");
+        conflict.Incoming.ShouldContain("OVERRIDE");
 
         table.TryGet(42320, out var info).ShouldBeTrue();
         info.Name.ShouldBe("OVERRIDE");
@@ -209,51 +221,139 @@ public sealed class MavlinkRegistryTests
     }
 
     [Fact]
-    public void Register_DuplicateIdWithinOneRegistration_Throws()
+    public void Register_CallOrderDecidesTheWinner()
     {
-        var table = new MavlinkMessageTable();
-        var dialect = new AdHocDialect(
-            "self_conflicting",
-            [Entry(42330, "ONE", 1, typeof(RegistryEntryA)), Entry(42330, "TWO", 2, typeof(RegistryEntryB))],
-            []);
+        var first = new AdHocDialect("first", [Entry(42330, "FROM_FIRST", 1, typeof(RegistryEntryA))], []);
+        var second = new AdHocDialect("second", [Entry(42330, "FROM_SECOND", 2, typeof(RegistryEntryB))], []);
 
-        Should.Throw<MavlinkRegistrationException>(() => table.Register(dialect, MavlinkConflictPolicy.Replace));
-        table.Count.ShouldBe(0);
+        var forward = new MavlinkMessageTable();
+        forward.RegisterDialect(first);
+        forward.RegisterDialect(second);
+        forward.TryGet(42330, out var a).ShouldBeTrue();
+        a.Name.ShouldBe("FROM_SECOND");
+
+        var backward = new MavlinkMessageTable();
+        backward.RegisterDialect(second);
+        backward.RegisterDialect(first);
+        backward.TryGet(42330, out var b).ShouldBeTrue();
+        b.Name.ShouldBe("FROM_FIRST");
     }
 
     [Fact]
-    public void Register_CommandConflict_FollowsThePolicy()
+    public void Register_Conflict_KeepExisting_KeepsTheOriginal_AndReportsIt()
     {
         var table = new MavlinkMessageTable();
-        table.Register(new MavlinkCommandInfo(42400, "ORIGINAL", "x"));
+        table.RegisterMessage(Entry(42310, "ORIGINAL", 1, typeof(RegistryEntryA)));
+        int version = table.Version;
+
+        var result = table.RegisterMessage(Entry(42310, "DIFFERENT", 2, typeof(RegistryEntryB)), MavlinkConflictPolicy.KeepExisting);
+
+        result.Added.ShouldBe(0);
+        result.Conflicts.ShouldHaveSingleItem().Outcome.ShouldBe(MavlinkConflictOutcome.KeptExisting);
+        table.Version.ShouldBe(version);
+        table.TryGet(42310, out var info).ShouldBeTrue();
+        info.Name.ShouldBe("ORIGINAL");
+        table.TryGetId(typeof(RegistryEntryB), out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Register_Conflict_Throw_AppliesNothing()
+    {
+        var table = new MavlinkMessageTable();
+        table.RegisterMessage(Entry(42300, "ORIGINAL", 1, typeof(RegistryEntryA)));
+        int version = table.Version;
+
+        // The first entry is new and fine; the second conflicts. All or nothing: neither lands.
+        var dialect = new AdHocDialect(
+            "conflicting",
+            [Entry(42301, "NEW", 1, typeof(RegistryEntryB)), Entry(42300, "DIFFERENT", 2, typeof(RegistryEntryB))],
+            []);
+
+        Should.Throw<MavlinkRegistrationException>(() => table.RegisterDialect(dialect, MavlinkConflictPolicy.Throw))
+              .Message.ShouldContain("42300");
+
+        table.TryGet(42301, out _).ShouldBeFalse();
+        table.Dialects.ShouldBeEmpty();
+        table.Version.ShouldBe(version);
+    }
+
+    [Fact]
+    public void Register_DuplicateIdWithinOneBatch_LastWins()
+    {
+        var table = new MavlinkMessageTable();
+
+        var result = table.RegisterMessages(
+            [Entry(42340, "ONE", 1, typeof(RegistryEntryA)), Entry(42340, "TWO", 2, typeof(RegistryEntryB))]);
+
+        result.Conflicts.ShouldHaveSingleItem().Outcome.ShouldBe(MavlinkConflictOutcome.Replaced);
+        table.TryGet(42340, out var info).ShouldBeTrue();
+        info.Name.ShouldBe("TWO");
+        table.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void RegisterCommand_Conflict_FollowsThePolicy()
+    {
+        var table = new MavlinkMessageTable();
+        table.RegisterCommand(new MavlinkCommandInfo(42400, "ORIGINAL", "x"));
 
         // Description is documentation, not identity.
-        table.Register(new MavlinkCommandInfo(42400, "ORIGINAL", "y", "described")).ShouldBeFalse();
+        table.RegisterCommand(new MavlinkCommandInfo(42400, "ORIGINAL", "y", "described")).Unchanged.ShouldBe(1);
 
-        Should.Throw<MavlinkRegistrationException>(() => table.Register(new MavlinkCommandInfo(42400, "OTHER", "y")));
+        Should.Throw<MavlinkRegistrationException>(
+            () => table.RegisterCommand(new MavlinkCommandInfo(42400, "OTHER", "y"), MavlinkConflictPolicy.Throw));
 
-        table.Register(new MavlinkCommandInfo(42400, "OTHER", "y"), MavlinkConflictPolicy.Replace).ShouldBeTrue();
+        var kept = table.RegisterCommand(new MavlinkCommandInfo(42400, "OTHER", "y"), MavlinkConflictPolicy.KeepExisting);
+        kept.Conflicts.ShouldHaveSingleItem().Kind.ShouldBe(MavlinkRegistrationKind.Command);
+        table.TryGetCommand(42400, out var stillOriginal).ShouldBeTrue();
+        stillOriginal.Name.ShouldBe("ORIGINAL");
+
+        var replaced = table.RegisterCommand(new MavlinkCommandInfo(42400, "OTHER", "y"));
+        replaced.Conflicts.ShouldHaveSingleItem().Outcome.ShouldBe(MavlinkConflictOutcome.Replaced);
         table.TryGetCommand(42400, out var cmd).ShouldBeTrue();
         cmd.Name.ShouldBe("OTHER");
     }
 
     [Fact]
-    public void RegisterFromAssembly_FindsDeclaredDialects()
+    public void RegisterCommand_FromEnum_UsesTheMember()
     {
         var table = new MavlinkMessageTable();
+        table.RegisterDialect(new AdHocDialect("unit_tests", [], []));
 
-        table.RegisterFromAssembly(typeof(MavlinkRegistryTests).Assembly).ShouldBe(1);
+        table.RegisterCommand(TestCommand.DO_TEST_THING).Added.ShouldBe(1);
 
-        table.Dialects.ShouldHaveSingleItem().ShouldBeSameAs(RegistryTestDialect.Instance);
-        table.TryGet(42101, out _).ShouldBeTrue();
+        table.TryGetCommand(42500, out var cmd).ShouldBeTrue();
+        cmd.Name.ShouldBe("DO_TEST_THING");
+        cmd.Dialect.ShouldBe("unit_tests", "the registered dialect whose namespace holds the enum");
+        cmd.Description.ShouldBe("Does the test thing.");
     }
 
     [Fact]
-    public void Register_Generic_UsesTheTypesOwnMetadata()
+    public void RegisterCommand_FromEnum_WithoutADialect_UsesTheNamespace()
     {
         var table = new MavlinkMessageTable();
 
-        table.Register<SelfDescribedPing>().ShouldBeTrue();
+        table.RegisterCommand(TestCommand.NEGATIVE_NEVER);
+
+        table.TryGetCommand(42501, out var cmd).ShouldBeTrue();
+        cmd.Dialect.ShouldBe("unittests");
+        cmd.Description.ShouldBeNull();
+    }
+
+    [Fact]
+    public void RegisterCommand_FromEnum_RejectsUnnamedValues()
+    {
+        var table = new MavlinkMessageTable();
+
+        Should.Throw<ArgumentOutOfRangeException>(() => table.RegisterCommand((TestCommand)1));
+    }
+
+    [Fact]
+    public void RegisterMessage_Generic_UsesTheTypesOwnMetadata()
+    {
+        var table = new MavlinkMessageTable();
+
+        table.RegisterMessage<SelfDescribedPing>().Added.ShouldBe(1);
 
         table.TryGet(SelfDescribedPing.MsgId, out var info).ShouldBeTrue();
         info.Name.ShouldBe(SelfDescribedPing.Name);
@@ -266,14 +366,14 @@ public sealed class MavlinkRegistryTests
     [Fact]
     public void LateRegistration_AfterFirstUse_Resolves()
     {
-        // The regression this phase fixes: the writer's per-type cache used to be computed once, so a
-        // type used before its dialect registered stayed "unknown" for the life of the process.
+        // The writer's per-type cache used to be computed once, so a type used before its dialect
+        // registered stayed "unknown" for the life of the process.
         var payload = new LateMessage { a = 0xDEADBEEF, b = 7 };
         Span<byte> frame = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];
 
         MavlinkFrameWriter.TryWrite(in payload, frame, 1, 1, 0, out _).ShouldBeFalse("not registered yet");
 
-        MavlinkRegistry.Register(LateMessage.Info, MavlinkConflictPolicy.KeepExisting);
+        MavlinkRegistry.RegisterMessage(LateMessage.Info, MavlinkConflictPolicy.KeepExisting);
 
         MavlinkFrameWriter.TryWrite(in payload, frame, 1, 1, 0, out int written).ShouldBeTrue("registered after first use");
 
@@ -297,7 +397,7 @@ public sealed class MavlinkRegistryTests
             MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out _, out _).ShouldBe(MavlinkFrameStatus.UnknownMessageId);
         }
 
-        MavlinkRegistry.Register<SelfDescribedPing>(MavlinkConflictPolicy.KeepExisting);
+        MavlinkRegistry.RegisterMessage<SelfDescribedPing>(MavlinkConflictPolicy.KeepExisting);
 
         MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out var message, out _).ShouldBe(MavlinkFrameStatus.Ok);
         message.Sequence.ShouldBe((byte)9);
@@ -305,25 +405,29 @@ public sealed class MavlinkRegistryTests
     }
 
     [Fact]
-    public void ArrayPayload_NullArray_WritesAsZeros_AndRoundTrips()
+    public void ManagedPayload_IsRejected()
     {
-        MavlinkRegistry.Register(ArrayMessage.Info, MavlinkConflictPolicy.KeepExisting);
+        MavlinkRegistry.RegisterMessage(ManagedMessage.Info, MavlinkConflictPolicy.KeepExisting);
+        var payload = new ManagedMessage { id = 5 };
+        byte[] frame = new byte[MavlinkFrameWriter.MaxFrameLength];
+
+        // Registration is metadata only; the writer refuses to blit a struct that holds a reference.
+        Should.Throw<NotSupportedException>(() => MavlinkFrameWriter.TryWrite(in payload, frame, 1, 1, 0, out _));
+    }
+
+    [Fact]
+    public void TextField_RoundTrips_WithTrailingZerosTrimmed()
+    {
+        var sent = new mavlink_statustext_t { severity = MAV_SEVERITY.WARNING, text = "abc" };
         Span<byte> frame = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];
 
-        // default(T) leaves the ByValArray null, which a bare Marshal.StructureToPtr rejects.
-        var empty = new ArrayMessage { id = 5 };
-        MavlinkFrameWriter.TryWrite(in empty, frame, 1, 1, 0, out int written).ShouldBeTrue();
-        MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out var emptyMessage, out _).ShouldBe(MavlinkFrameStatus.Ok);
-        var decodedEmpty = emptyMessage.Payload<ArrayMessage>();
-        decodedEmpty.id.ShouldBe((ushort)5);
-        decodedEmpty.text.ShouldBe(new byte[10]);
+        MavlinkFrameWriter.TryWrite(in sent, frame, 1, 1, 0, out int written).ShouldBeTrue();
+        MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out var message, out _).ShouldBe(MavlinkFrameStatus.Ok);
 
-        // A short array is zero-padded to SizeConst; MAVLink 2 then trims the trailing zeros on the wire
-        // and the reader zero-extends them again.
-        var shortText = new ArrayMessage { id = 6, text = [1, 2, 3] };
-        MavlinkFrameWriter.TryWrite(in shortText, frame, 1, 1, 0, out written).ShouldBeTrue();
-        MavlinkFrameReader.TryRead(frame[..written], null, DateTime.UtcNow, out var shortMessage, out _).ShouldBe(MavlinkFrameStatus.Ok);
-        shortMessage.WirePayloadLength.ShouldBe((byte)5, "2 bytes of id + 3 bytes of text, trailing zeros trimmed");
-        shortMessage.Payload<ArrayMessage>().text.ShouldBe(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0, 0, 0 });
+        message.WirePayloadLength.ShouldBe((byte)4, "1 byte of severity + 3 bytes of text, trailing zeros trimmed");
+        var received = message.Payload<mavlink_statustext_t>();
+        received.text.ShouldBe("abc");
+        received.severity.ShouldBe(MAV_SEVERITY.WARNING);
+        received.text_span[3].ShouldBe((byte)0);
     }
 }

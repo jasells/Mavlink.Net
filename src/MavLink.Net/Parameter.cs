@@ -1,6 +1,5 @@
 using MavLink.Net.Utilities;
 using System.Text;
-using static MAVLink;
 
 namespace MavLink.Net;
 
@@ -45,9 +44,9 @@ public class Parameter : IParameter
     /// that keys on the name -- the cache in <see cref="MavController"/> above all -- decide what
     /// to do with one, rather than silently filing it under an empty key.
     /// </remarks>
-    public string? Name => _name ??= _raw.param_id.DecodeAscii();
+    public string? Name => _name ??= _raw.param_id is { Length: > 0 } name ? name : null;
     public float Value => _raw.param_value;
-    public MAV_PARAM_TYPE Type => (MAV_PARAM_TYPE)_raw.param_type;
+    public MAV_PARAM_TYPE Type => _raw.param_type;
     public ushort Index => _raw.param_index;
     public ushort Count => _raw.param_count;
 

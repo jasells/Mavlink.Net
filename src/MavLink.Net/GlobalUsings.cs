@@ -18,3 +18,6 @@ global using System.Xml;
 global using System.Xml.Linq;
 global using System.Runtime.InteropServices;
 global using System.Collections.Frozen;
+global using MavLink.Net.Dialects.Minimal;
+global using MavLink.Net.Dialects.Standard;
+global using MavLink.Net.Dialects.Common;

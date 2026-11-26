@@ -207,7 +207,7 @@ public class BroadcastListener : IDisposable, IAsyncDisposable, IBroadcastListen
                              IPAddress? localInterface = null,
                              TimeSpan? stateFreshness = null,
                              byte systemId = 255,
-                             byte componentId = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
+                             byte componentId = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
     {
         StateFreshness = stateFreshness ?? TimeSpan.FromSeconds(10);
         SystemId = systemId;

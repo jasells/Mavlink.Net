@@ -13,9 +13,6 @@ internal enum ParseMode
     /// <summary>Deliver raw bytes only; do not parse.</summary>
     None,
 
-    /// <summary>MemoryStream + MAVLink.MavlinkParse.ReadPacket.</summary>
-    Legacy,
-
     /// <summary>MavlinkFrameReader.TryRead over the span.</summary>
     Span,
 }
@@ -73,17 +70,23 @@ internal static class BenchParse
     }
 
     /// <summary>
-    /// Parses a datagram with the legacy stream parser.
+    /// Encodes a payload into a complete MAVLink 2 frame with the library's own writer.
     /// </summary>
-    /// <remarks>
-    /// The stream wraps the existing array in place rather than copying, so this measures the legacy
-    /// parser rather than an avoidable extra allocation.
-    /// </remarks>
-    /// <returns> 1 when a packet was read, otherwise 0. </returns>
-    public static int Legacy(byte[] buffer, int length, MAVLink.MavlinkParse parser)
+    /// <typeparam name="T"> The generated payload struct. </typeparam>
+    /// <param name="payload"> The payload to encode. </param>
+    /// <param name="sequence"> The frame sequence number. </param>
+    /// <returns> The frame bytes. </returns>
+    public static byte[] Encode<T>(in T payload, byte sequence = 7)
+        where T : struct
     {
-        using var stream = new MemoryStream(buffer, 0, length, writable: false);
-        return parser.ReadPacket(stream) is null ? 0 : 1;
+        Span<byte> buffer = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];
+
+        if (!MavlinkFrameWriter.TryWrite(in payload, buffer, 1, 1, sequence, out int written))
+        {
+            throw new InvalidOperationException($"Could not encode {typeof(T).Name}.");
+        }
+
+        return buffer[..written].ToArray();
     }
 
     /// <summary>
@@ -114,7 +117,6 @@ internal sealed class ByteArrayLoopListener : IBenchListener
     private readonly ParseMode _mode;
     private readonly Action _onDatagram;
     private readonly CancellationTokenSource _canceller = new();
-    private readonly MAVLink.MavlinkParse _parser = new();
     private int _received;
     private int _decoded;
     private int _errors;
@@ -184,7 +186,6 @@ internal sealed class ByteArrayLoopListener : IBenchListener
 
             int decoded = _mode switch
             {
-                ParseMode.Legacy => BenchParse.Legacy(datagram, datagram.Length, _parser),
                 ParseMode.Span => BenchParse.Span(datagram, IPAddress.Loopback, DateTime.UtcNow),
                 _ => 0,
             };
@@ -221,7 +222,6 @@ internal sealed class PooledLoopListener : IBenchListener
     private readonly ParseMode _mode;
     private readonly Action _onDatagram;
     private readonly CancellationTokenSource _canceller = new();
-    private readonly MAVLink.MavlinkParse _parser = new();
     private int _received;
     private int _decoded;
     private int _errors;
@@ -290,8 +290,6 @@ internal sealed class PooledLoopListener : IBenchListener
 
                 int decoded = _mode switch
                 {
-                    // Wraps the pooled buffer in place; no copy beyond what the loop already did.
-                    ParseMode.Legacy => BenchParse.Legacy(buffer, result.ReceivedBytes, _parser),
                     ParseMode.Span => BenchParse.Span(
                         buffer.AsSpan(0, result.ReceivedBytes),
                         (result.RemoteEndPoint as IPEndPoint)?.Address,

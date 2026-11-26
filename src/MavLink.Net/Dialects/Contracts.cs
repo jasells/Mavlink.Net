@@ -70,34 +70,82 @@ public readonly record struct MavlinkCommandInfo(ushort Id, string Name, string 
 /// What a registration does when an id is already registered with different metadata.
 /// </summary>
 /// <remarks>
-/// Registering metadata identical to what is already there is always a no-op, whatever the policy, so
-/// module initializers and explicit calls can overlap safely.
+/// <para>
+/// Registering metadata identical to what is already there is always a no-op, whatever the policy.
+/// </para>
+/// <para>
+/// The default is <see cref="Replace"/>: registration order is call order, and the last registration
+/// wins. Conflicts are not expected -- message and command ids are meant to be unique across dialects --
+/// so each one is reported in the returned <see cref="MavlinkRegistrationResult"/> and traced as a warning.
+/// </para>
 /// </remarks>
 public enum MavlinkConflictPolicy
 {
-    /// <summary>Throw <see cref="MavlinkRegistrationException"/> and change nothing.</summary>
-    Throw,
+    /// <summary>Replace the existing entry with the new one, and report the conflict.</summary>
+    Replace,
 
-    /// <summary>Keep the existing entry and ignore the new one.</summary>
+    /// <summary>Keep the existing entry, ignore the new one, and report the conflict.</summary>
     KeepExisting,
 
-    /// <summary>Replace the existing entry with the new one.</summary>
-    Replace,
+    /// <summary>Throw <see cref="MavlinkRegistrationException"/> and change nothing.</summary>
+    Throw,
+}
+
+/// <summary>Whether a registration conflict was about a message or a command.</summary>
+public enum MavlinkRegistrationKind
+{
+    /// <summary>A message id.</summary>
+    Message,
+
+    /// <summary>A MAV_CMD value.</summary>
+    Command,
+}
+
+/// <summary>How a registration conflict was resolved.</summary>
+public enum MavlinkConflictOutcome
+{
+    /// <summary>The new entry replaced the existing one.</summary>
+    Replaced,
+
+    /// <summary>The existing entry was kept and the new one ignored.</summary>
+    KeptExisting,
 }
 
 /// <summary>
-/// Declares a dialect an assembly provides, for <see cref="MavlinkRegistry.RegisterFromAssembly"/>.
+/// An id that was already registered with different metadata.
+/// </summary>
+/// <param name="Kind"> Message or command. </param>
+/// <param name="Id"> The message id or MAV_CMD value. </param>
+/// <param name="Existing"> A description of the entry that was registered. </param>
+/// <param name="Incoming"> A description of the entry being registered. </param>
+/// <param name="Outcome"> Which of the two is registered now. </param>
+public sealed record MavlinkRegistrationConflict(MavlinkRegistrationKind Kind,
+                                                 uint Id,
+                                                 string Existing,
+                                                 string Incoming,
+                                                 MavlinkConflictOutcome Outcome)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+        => $"{Kind} {Id}: {(Outcome == MavlinkConflictOutcome.Replaced ? $"{Incoming} replaced {Existing}" : $"kept {Existing}, ignored {Incoming}")}";
+}
+
+/// <summary>
+/// What a registration changed.
 /// </summary>
 /// <remarks>
-/// The type must expose a public static <c>Instance</c> property of type <see cref="IMavlinkDialect"/>,
-/// or implement <see cref="IMavlinkDialect"/> with a public parameterless constructor.
+/// Conflicts are warnings: under <see cref="MavlinkConflictPolicy.Replace"/> and
+/// <see cref="MavlinkConflictPolicy.KeepExisting"/> they are resolved and listed here. Prefer a
+/// dialect-specific message or command id over overriding one; replacing a message another peer still
+/// uses makes its frames fail with a checksum mismatch.
 /// </remarks>
-/// <param name="dialectType"> The dialect type. </param>
-[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
-public sealed class MavlinkDialectAttribute(Type dialectType) : Attribute
+/// <param name="Added"> Entries (messages plus commands) that were new or replaced an existing one. </param>
+/// <param name="Unchanged"> Entries that were already registered identically. </param>
+/// <param name="Conflicts"> Ids that were registered differently, and how each was resolved. </param>
+public sealed record MavlinkRegistrationResult(int Added, int Unchanged, IReadOnlyList<MavlinkRegistrationConflict> Conflicts)
 {
-    /// <summary>Gets the dialect type.</summary>
-    public Type DialectType { get; } = dialectType;
+    /// <summary>Gets whether any id was already registered differently.</summary>
+    public bool HasConflicts => Conflicts.Count > 0;
 }
 
 /// <summary>

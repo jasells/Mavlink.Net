@@ -24,34 +24,31 @@ namespace MavLink.Net.Benchmarks;
 /// </remarks>
 /// <typeparam name="T"> The generated Pack=1 payload struct. </typeparam>
 [MemoryDiagnoser]
-[GenericTypeArguments(typeof(MAVLink.mavlink_attitude_t))]
-[GenericTypeArguments(typeof(MAVLink.mavlink_position_target_global_int_t))]
+[GenericTypeArguments(typeof(mavlink_attitude_t))]
+[GenericTypeArguments(typeof(mavlink_position_target_global_int_t))]
 public class WrapperBenchmarks<T>
     where T : unmanaged
 {
     private MavlinkMessageFrame _frame;
 
     /// <summary>
-    /// Builds a known-good frame with the package's own generator and decodes it once, so the
+    /// Builds a known-good frame with the package's own writer and decodes it once, so the
     /// benchmarks measure the wrapper and nothing upstream of it.
     /// </summary>
     [GlobalSetup]
     public void Setup()
     {
-        (MAVLink.MAVLINK_MSG_ID id, object payload) = typeof(T) == typeof(MAVLink.mavlink_attitude_t)
-            ? (MAVLink.MAVLINK_MSG_ID.ATTITUDE,
-                (object)new MAVLink.mavlink_attitude_t
-                {
-                    time_boot_ms = 123456, roll = 0.25f, pitch = -0.5f, yaw = 1.75f,
-                    rollspeed = 0.125f, pitchspeed = -0.0625f, yawspeed = 2.5f,
-                })
-            : (MAVLink.MAVLINK_MSG_ID.POSITION_TARGET_GLOBAL_INT,
-                new MAVLink.mavlink_position_target_global_int_t
-                {
-                    time_boot_ms = 4242, lat_int = 344944720, lon_int = -865160830, alt = 171.9f,
-                });
+        byte[] bytes = typeof(T) == typeof(mavlink_attitude_t)
+            ? BenchParse.Encode(new mavlink_attitude_t
+            {
+                time_boot_ms = 123456, roll = 0.25f, pitch = -0.5f, yaw = 1.75f,
+                rollspeed = 0.125f, pitchspeed = -0.0625f, yawspeed = 2.5f,
+            })
+            : BenchParse.Encode(new mavlink_position_target_global_int_t
+            {
+                time_boot_ms = 4242, lat_int = 344944720, lon_int = -865160830, alt = 171.9f,
+            });
 
-        byte[] bytes = new MAVLink.MavlinkParse().GenerateMAVLinkPacket20(id, payload, false, 1, 1, 7);
         MavlinkFrameReader.TryRead(bytes, IPAddress.Loopback, DateTime.UtcNow, out _frame, out _);
     }
 

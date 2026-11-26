@@ -1,4 +1,7 @@
 using System.Collections.Immutable;
+using MavLink.Net.Dialects.Common;
+using MavLink.Net.Dialects.Minimal;
+using MavLink.Net.Dialects.Standard;
 using System.Reflection;
 
 namespace MavLink.Net;
@@ -84,9 +87,19 @@ public readonly record struct MavlinkMessageInfo(uint MsgId,
 /// </summary>
 /// <remarks>
 /// <para>
-/// A static facade over <see cref="Default"/>. Built-in dialects are registered when the type
-/// initializes; generated dialect assemblies register themselves from a module initializer, and
-/// anything else can call <see cref="Register(IMavlinkDialect, MavlinkConflictPolicy)"/> at any time.
+/// A static facade over <see cref="Default"/>. The dialects built into core -- <c>minimal</c>,
+/// <c>standard</c> and <c>common</c> -- are registered when the type initializes. Everything else is
+/// registered explicitly, e.g. <c>MavlinkRegistry.RegisterDialect(DevelopmentDialect.Instance)</c> at
+/// application startup; generated dialects never register themselves.
+/// </para>
+/// <para>
+/// <b>Order is call order, and the last registration wins.</b> Message and command ids are meant to be
+/// unique across dialects (upstream guarantees it for its own), so registering several dialects -- say
+/// PX4's <c>development</c> and ArduPilot's <c>ardupilotmega</c> for a mixed fleet -- is a union. A
+/// conflicting id is resolved by <see cref="MavlinkConflictPolicy"/> (default
+/// <see cref="MavlinkConflictPolicy.Replace"/>), reported in the returned
+/// <see cref="MavlinkRegistrationResult"/>, and traced as a warning. Overriding is supported but not
+/// preferred: give a custom message or command its own id instead.
 /// </para>
 /// <para>
 /// Lookups are lock-free reads of an immutable snapshot, so the <see cref="MavlinkFrameReader"/> hot
@@ -96,7 +109,7 @@ public readonly record struct MavlinkMessageInfo(uint MsgId,
 public static class MavlinkRegistry
 {
     /// <summary>Gets the table behind this facade.</summary>
-    public static MavlinkMessageTable Default { get; } = CreateDefault();
+    public static MavlinkMessageTable Default { get; } = MavlinkMessageTable.CreateWithBuiltIns();
 
     /// <summary>Gets the number of registered message ids.</summary>
     public static int Count => Default.Count;
@@ -115,7 +128,7 @@ public static class MavlinkRegistry
     /// <summary>
     /// Looks up the message id that carries a given payload struct.
     /// </summary>
-    /// <param name="payloadType"> The generated Pack=1 struct, e.g. <c>MAVLink.mavlink_attitude_t</c>. </param>
+    /// <param name="payloadType"> The generated payload struct, e.g. <c>mavlink_attitude_t</c>. </param>
     /// <param name="msgId"> The matching message id, when the type is registered. </param>
     /// <returns> True when the type is the registered payload of some message id. </returns>
     public static bool TryGetId(Type payloadType, out uint msgId) => Default.TryGetId(payloadType, out msgId);
@@ -127,37 +140,35 @@ public static class MavlinkRegistry
     public static bool TryGetCommand(ushort commandId, out MavlinkCommandInfo command)
         => Default.TryGetCommand(commandId, out command);
 
-    /// <inheritdoc cref="MavlinkMessageTable.Register(IMavlinkDialect, MavlinkConflictPolicy)"/>
-    public static bool Register(IMavlinkDialect dialect, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
-        => Default.Register(dialect, policy);
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterDialect(IMavlinkDialect, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterDialect(IMavlinkDialect dialect, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterDialect(dialect, policy);
 
-    /// <inheritdoc cref="MavlinkMessageTable.Register(MavlinkMessageInfo, MavlinkConflictPolicy)"/>
-    public static bool Register(MavlinkMessageInfo message, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
-        => Default.Register(message, policy);
-
-    /// <inheritdoc cref="MavlinkMessageTable.Register{T}(MavlinkConflictPolicy)"/>
-    public static bool Register<T>(MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterMessage{T}(MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterMessage<T>(MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
         where T : struct, IMavlinkMessage<T>
-        => Default.Register<T>(policy);
+        => Default.RegisterMessage<T>(policy);
 
-    /// <inheritdoc cref="MavlinkMessageTable.Register(MavlinkCommandInfo, MavlinkConflictPolicy)"/>
-    public static bool Register(MavlinkCommandInfo command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
-        => Default.Register(command, policy);
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterMessage(MavlinkMessageInfo, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterMessage(MavlinkMessageInfo message, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterMessage(message, policy);
 
-    /// <inheritdoc cref="MavlinkMessageTable.RegisterFromAssembly(Assembly, MavlinkConflictPolicy)"/>
-    public static int RegisterFromAssembly(Assembly assembly, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
-        => Default.RegisterFromAssembly(assembly, policy);
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterMessages(IEnumerable{MavlinkMessageInfo}, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterMessages(IEnumerable<MavlinkMessageInfo> messages, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterMessages(messages, policy);
 
-    private static MavlinkMessageTable CreateDefault()
-    {
-        var table = new MavlinkMessageTable();
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterCommand(MavlinkCommandInfo, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterCommand(MavlinkCommandInfo command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterCommand(command, policy);
 
-        // Phase 0 bridge: the legacy single-file generation flattens common + its includes into one
-        // table. Replaced by the split-layout Minimal/Common dialects once the generator emits them.
-        table.Register(LegacyGeneratedDialect.Common, MavlinkConflictPolicy.KeepExisting);
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterCommand{TEnum}(TEnum, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterCommand<TEnum>(TEnum command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        where TEnum : struct, Enum
+        => Default.RegisterCommand(command, policy);
 
-        return table;
-    }
+    /// <inheritdoc cref="MavlinkMessageTable.RegisterCommands(IEnumerable{MavlinkCommandInfo}, MavlinkConflictPolicy)"/>
+    public static MavlinkRegistrationResult RegisterCommands(IEnumerable<MavlinkCommandInfo> commands, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Default.RegisterCommands(commands, policy);
 }
 
 /// <summary>
@@ -166,9 +177,14 @@ public static class MavlinkRegistry
 /// <remarks>
 /// <para>
 /// Copy-on-write: readers take a <see langword="volatile"/> reference to an immutable snapshot of
-/// frozen dictionaries and never lock. Writers serialize on a lock, validate the whole registration,
+/// frozen dictionaries and never lock. Writers serialize on a lock, resolve the whole registration,
 /// then build and publish a new snapshot -- so a registration that throws leaves nothing behind, and
 /// a reader never sees half of one.
+/// </para>
+/// <para>
+/// Every <c>Register*</c> method resolves conflicts by <see cref="MavlinkConflictPolicy"/> (default
+/// <see cref="MavlinkConflictPolicy.Replace"/>: the last registration wins) and returns what changed.
+/// See <see cref="MavlinkRegistry"/> for the ordering rules.
 /// </para>
 /// <para>
 /// <see cref="MavlinkRegistry"/> wraps one instance for the process. Tests create their own.
@@ -176,8 +192,29 @@ public static class MavlinkRegistry
 /// </remarks>
 public sealed class MavlinkMessageTable
 {
+    private static readonly IMavlinkDialect[] BuiltIns =
+        [MinimalDialect.Instance, StandardDialect.Instance, CommonDialect.Instance];
+
     private readonly object _gate = new();
     private volatile Snapshot _snapshot = Snapshot.Empty;
+
+    /// <summary>
+    /// Creates a table holding the dialects built into core: <c>minimal</c>, <c>standard</c> and
+    /// <c>common</c>, in include order.
+    /// </summary>
+    /// <returns> The table. </returns>
+    public static MavlinkMessageTable CreateWithBuiltIns()
+    {
+        var table = new MavlinkMessageTable();
+
+        foreach (var dialect in BuiltIns)
+        {
+            // Throw: the built-ins never conflict, and a generator regression should fail loudly.
+            table.RegisterDialect(dialect, MavlinkConflictPolicy.Throw);
+        }
+
+        return table;
+    }
 
     /// <summary>Gets the number of registered message ids.</summary>
     public int Count => _snapshot.ById.Count;
@@ -217,204 +254,200 @@ public sealed class MavlinkMessageTable
         => _snapshot.Commands.TryGetValue(commandId, out command);
 
     /// <summary>
-    /// Registers every message and command a dialect defines, all or nothing.
+    /// Registers every message and command a dialect defines, in one step, and lists the dialect in
+    /// <see cref="Dialects"/>.
     /// </summary>
-    /// <param name="dialect"> The dialect. </param>
+    /// <param name="dialect"> The dialect, e.g. <c>DevelopmentDialect.Instance</c>. </param>
     /// <param name="policy"> What to do when an id is already registered differently. </param>
-    /// <returns> True when the table changed; false when everything was already registered. </returns>
+    /// <returns> What changed, including any conflicts and how they were resolved. </returns>
     /// <exception cref="MavlinkRegistrationException">
     /// <paramref name="policy"/> is <see cref="MavlinkConflictPolicy.Throw"/> and an entry conflicts.
     /// Nothing is registered.
     /// </exception>
-    public bool Register(IMavlinkDialect dialect, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
+    public MavlinkRegistrationResult RegisterDialect(IMavlinkDialect dialect, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
     {
         ArgumentNullException.ThrowIfNull(dialect);
 
         return Apply(dialect, dialect.Messages, dialect.Commands, policy);
     }
 
-    /// <summary>
-    /// Registers a single message.
-    /// </summary>
-    /// <param name="message"> The message metadata. </param>
-    /// <param name="policy"> What to do when the id is already registered differently. </param>
-    /// <returns> True when the table changed. </returns>
-    /// <exception cref="MavlinkRegistrationException"> The id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
-    public bool Register(MavlinkMessageInfo message, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
-        => Apply(null, [message], [], policy);
-
-    /// <summary>
-    /// Registers a self-describing generated struct.
-    /// </summary>
+    /// <summary>Registers a self-describing generated message struct.</summary>
     /// <typeparam name="T"> The generated payload struct. </typeparam>
     /// <param name="policy"> What to do when the id is already registered differently. </param>
-    /// <returns> True when the table changed. </returns>
+    /// <returns> What changed. </returns>
     /// <exception cref="MavlinkRegistrationException"> The id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
-    public bool Register<T>(MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
+    public MavlinkRegistrationResult RegisterMessage<T>(MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
         where T : struct, IMavlinkMessage<T>
-        => Register(MavlinkMessageInfo.Of<T>(), policy);
+        => RegisterMessage(MavlinkMessageInfo.Of<T>(), policy);
 
-    /// <summary>
-    /// Registers a single command.
-    /// </summary>
+    /// <summary>Registers a single message.</summary>
+    /// <param name="message"> The message metadata. </param>
+    /// <param name="policy"> What to do when the id is already registered differently. </param>
+    /// <returns> What changed. </returns>
+    /// <exception cref="MavlinkRegistrationException"> The id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
+    public MavlinkRegistrationResult RegisterMessage(MavlinkMessageInfo message, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        => Apply(null, [message], [], policy);
+
+    /// <summary>Registers several messages in one step, e.g. a dialect's <see cref="IMavlinkDialect.Messages"/>.</summary>
+    /// <param name="messages"> The message metadata. Within the batch, a later entry for the same id wins. </param>
+    /// <param name="policy"> What to do when an id is already registered differently. </param>
+    /// <returns> What changed. </returns>
+    /// <exception cref="MavlinkRegistrationException"> An id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>; nothing is registered. </exception>
+    public MavlinkRegistrationResult RegisterMessages(IEnumerable<MavlinkMessageInfo> messages, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+
+        return Apply(null, [.. messages], [], policy);
+    }
+
+    /// <summary>Registers a single command.</summary>
     /// <param name="command"> The command. </param>
     /// <param name="policy"> What to do when the id is already registered differently. </param>
-    /// <returns> True when the table changed. </returns>
+    /// <returns> What changed. </returns>
     /// <exception cref="MavlinkRegistrationException"> The id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
-    public bool Register(MavlinkCommandInfo command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
+    public MavlinkRegistrationResult RegisterCommand(MavlinkCommandInfo command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
         => Apply(null, [], [command], policy);
 
     /// <summary>
-    /// Registers every dialect an assembly declares with <see cref="MavlinkDialectAttribute"/>.
+    /// Registers a command from a generated command enum value, e.g. <c>MAV_CMD.DO_SET_MODE</c>.
     /// </summary>
-    /// <param name="assembly"> The assembly to scan. </param>
+    /// <remarks>
+    /// The id is the enum value and the name its member name. The dialect is the registered dialect
+    /// whose namespace holds the enum, else the namespace's last segment in lower case; the description
+    /// comes from <see cref="MavlinkDescriptionAttribute"/> when the member has one.
+    /// </remarks>
+    /// <typeparam name="TEnum"> The command enum. </typeparam>
+    /// <param name="command"> The command. </param>
+    /// <param name="policy"> What to do when the id is already registered differently. </param>
+    /// <returns> What changed. </returns>
+    /// <exception cref="ArgumentOutOfRangeException"> The value is not a named member, or does not fit a 16-bit MAV_CMD id. </exception>
+    /// <exception cref="MavlinkRegistrationException"> The id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
+    public MavlinkRegistrationResult RegisterCommand<TEnum>(TEnum command, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
+        where TEnum : struct, Enum
+    {
+        string name = Enum.GetName(command)
+                      ?? throw new ArgumentOutOfRangeException(nameof(command), command, $"Not a named {typeof(TEnum).Name} member.");
+
+        // Via decimal so a negative value of a signed enum is rejected rather than wrapped.
+        decimal raw = Convert.ToDecimal(command, CultureInfo.InvariantCulture);
+        if (raw is < 0 or > ushort.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(command), command, "A MAV_CMD id is 16 bits.");
+        }
+
+        string? ns = typeof(TEnum).Namespace;
+        string dialect = _snapshot.Dialects.FirstOrDefault(d => d.Namespace == ns)?.Name
+                         ?? ns?[(ns.LastIndexOf('.') + 1)..].ToLowerInvariant()
+                         ?? string.Empty;
+        string? description = typeof(TEnum).GetField(name)?.GetCustomAttribute<MavlinkDescriptionAttribute>()?.Text;
+
+        return RegisterCommand(new MavlinkCommandInfo((ushort)raw, name, dialect, description), policy);
+    }
+
+    /// <summary>Registers several commands in one step, e.g. a dialect's <see cref="IMavlinkDialect.Commands"/>.</summary>
+    /// <param name="commands"> The commands. Within the batch, a later entry for the same id wins. </param>
     /// <param name="policy"> What to do when an id is already registered differently. </param>
-    /// <returns> The number of dialects found. </returns>
-    /// <exception cref="ArgumentException"> A declared type cannot supply an <see cref="IMavlinkDialect"/>. </exception>
-    /// <exception cref="MavlinkRegistrationException"> An entry conflicts under <see cref="MavlinkConflictPolicy.Throw"/>. </exception>
-    public int RegisterFromAssembly(Assembly assembly, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Throw)
+    /// <returns> What changed. </returns>
+    /// <exception cref="MavlinkRegistrationException"> An id conflicts under <see cref="MavlinkConflictPolicy.Throw"/>; nothing is registered. </exception>
+    public MavlinkRegistrationResult RegisterCommands(IEnumerable<MavlinkCommandInfo> commands, MavlinkConflictPolicy policy = MavlinkConflictPolicy.Replace)
     {
-        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(commands);
 
-        var attributes = assembly.GetCustomAttributes<MavlinkDialectAttribute>().ToList();
-
-        foreach (var attribute in attributes)
-        {
-            Register(ResolveDialect(attribute.DialectType), policy);
-        }
-
-        return attributes.Count;
+        return Apply(null, [], [.. commands], policy);
     }
 
-    private static IMavlinkDialect ResolveDialect(Type type)
-    {
-        var instance = type.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-
-        if (instance is IMavlinkDialect fromProperty)
-        {
-            return fromProperty;
-        }
-
-        if (typeof(IMavlinkDialect).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
-        {
-            return (IMavlinkDialect)Activator.CreateInstance(type)!;
-        }
-
-        throw new ArgumentException(
-            $"{type.FullName} has no public static IMavlinkDialect Instance and is not a constructible IMavlinkDialect.",
-            nameof(type));
-    }
-
-    private bool Apply(IMavlinkDialect? dialect,
-                       IReadOnlyList<MavlinkMessageInfo> messages,
-                       IReadOnlyList<MavlinkCommandInfo> commands,
-                       MavlinkConflictPolicy policy)
+    private MavlinkRegistrationResult Apply(IMavlinkDialect? dialect,
+                                            IReadOnlyList<MavlinkMessageInfo> messages,
+                                            IReadOnlyList<MavlinkCommandInfo> commands,
+                                            MavlinkConflictPolicy policy)
     {
         lock (_gate)
         {
             var current = _snapshot;
+            var conflicts = new List<MavlinkRegistrationConflict>();
+            int unchanged = 0;
 
-            // Validate everything before changing anything, so a Throw leaves the table untouched.
-            var messageChanges = new List<MavlinkMessageInfo>();
-            var seenIds = new Dictionary<uint, MavlinkMessageInfo>();
+            // Resolve everything into working copies before publishing anything, so a Throw leaves the
+            // table untouched. Entries apply in order, so within one batch the last entry for an id wins
+            // as well.
+            var byId = new Dictionary<uint, MavlinkMessageInfo>(current.ById);
+            int messagesAdded = 0;
 
             foreach (var message in messages)
             {
                 ArgumentNullException.ThrowIfNull(message.PayloadType, nameof(MavlinkMessageInfo.PayloadType));
                 ArgumentNullException.ThrowIfNull(message.Name, nameof(MavlinkMessageInfo.Name));
 
-                // Within one registration, a duplicate id is only acceptable if it is the same message.
-                if (seenIds.TryGetValue(message.MsgId, out var earlier))
-                {
-                    if (!earlier.IsSameMessageAs(message))
-                    {
-                        throw new MavlinkRegistrationException(
-                            $"Message id {message.MsgId} appears twice in one registration: {Describe(earlier)} and {Describe(message)}.");
-                    }
-
-                    continue;
-                }
-
-                seenIds.Add(message.MsgId, message);
-
-                if (current.ById.TryGetValue(message.MsgId, out var existing))
+                if (byId.TryGetValue(message.MsgId, out var existing))
                 {
                     if (existing.IsSameMessageAs(message))
                     {
+                        unchanged++;
                         continue;
                     }
 
-                    switch (policy)
+                    var conflict = Resolve(policy, MavlinkRegistrationKind.Message, message.MsgId, Describe(existing), Describe(message));
+                    conflicts.Add(conflict);
+
+                    if (conflict.Outcome == MavlinkConflictOutcome.KeptExisting)
                     {
-                        case MavlinkConflictPolicy.KeepExisting:
-                            continue;
-                        case MavlinkConflictPolicy.Replace:
-                            break;
-                        default:
-                            throw new MavlinkRegistrationException(
-                                $"Message id {message.MsgId} is already registered as {Describe(existing)}; cannot register {Describe(message)}.");
+                        continue;
                     }
                 }
 
-                messageChanges.Add(message);
+                byId[message.MsgId] = message;
+                messagesAdded++;
             }
 
-            var commandChanges = new List<MavlinkCommandInfo>();
+            var byCommand = new Dictionary<ushort, MavlinkCommandInfo>(current.Commands);
+            int commandsAdded = 0;
 
             foreach (var command in commands)
             {
                 ArgumentNullException.ThrowIfNull(command.Name, nameof(MavlinkCommandInfo.Name));
 
-                if (current.Commands.TryGetValue(command.Id, out var existing))
+                if (byCommand.TryGetValue(command.Id, out var existing))
                 {
                     // Description is documentation, not identity.
                     if (existing.Name == command.Name)
                     {
+                        unchanged++;
                         continue;
                     }
 
-                    switch (policy)
+                    var conflict = Resolve(policy, MavlinkRegistrationKind.Command, command.Id,
+                                           $"{existing.Name} ({existing.Dialect})", $"{command.Name} ({command.Dialect})");
+                    conflicts.Add(conflict);
+
+                    if (conflict.Outcome == MavlinkConflictOutcome.KeptExisting)
                     {
-                        case MavlinkConflictPolicy.KeepExisting:
-                            continue;
-                        case MavlinkConflictPolicy.Replace:
-                            break;
-                        default:
-                            throw new MavlinkRegistrationException(
-                                $"Command {command.Id} is already registered as {existing.Name} ({existing.Dialect}); cannot register {command.Name} ({command.Dialect}).");
+                        continue;
                     }
                 }
 
-                commandChanges.Add(command);
+                byCommand[command.Id] = command;
+                commandsAdded++;
             }
 
+            foreach (var conflict in conflicts)
+            {
+                Trace.TraceWarning("MAVLink registration conflict{0}: {1}. Prefer an id unique across dialects.",
+                                   dialect is null ? "" : $" ({dialect.Name})", conflict);
+            }
+
+            var result = new MavlinkRegistrationResult(messagesAdded + commandsAdded, unchanged, conflicts);
             bool newDialect = dialect is not null && !current.Dialects.Any(d => ReferenceEquals(d, dialect) || d.Name == dialect.Name);
 
-            if (messageChanges.Count == 0 && commandChanges.Count == 0 && !newDialect)
+            if (messagesAdded == 0 && commandsAdded == 0 && !newDialect)
             {
-                return false;
+                return result;
             }
 
-            var byId = new Dictionary<uint, MavlinkMessageInfo>(current.ById);
-            var idByType = new Dictionary<Type, uint>(current.IdByType);
-
-            foreach (var message in messageChanges)
+            // Rebuilt from the final id table, so a replaced struct no longer maps to the id it lost.
+            var idByType = new Dictionary<Type, uint>(byId.Count);
+            foreach (var (id, info) in byId)
             {
-                if (byId.TryGetValue(message.MsgId, out var replaced) && idByType.TryGetValue(replaced.PayloadType, out uint mapped) && mapped == message.MsgId)
-                {
-                    // The replaced struct no longer describes the canonical payload for this id.
-                    idByType.Remove(replaced.PayloadType);
-                }
-
-                byId[message.MsgId] = message;
-                idByType[message.PayloadType] = message.MsgId;
-            }
-
-            var byCommand = new Dictionary<ushort, MavlinkCommandInfo>(current.Commands);
-
-            foreach (var command in commandChanges)
-            {
-                byCommand[command.Id] = command;
+                idByType[info.PayloadType] = id;
             }
 
             _snapshot = new Snapshot(
@@ -424,9 +457,17 @@ public sealed class MavlinkMessageTable
                 newDialect ? current.Dialects.Add(dialect!) : current.Dialects,
                 current.Version + 1);
 
-            return true;
+            return result;
         }
     }
+
+    private static MavlinkRegistrationConflict Resolve(MavlinkConflictPolicy policy, MavlinkRegistrationKind kind, uint id, string existing, string incoming)
+        => policy switch
+        {
+            MavlinkConflictPolicy.Replace => new(kind, id, existing, incoming, MavlinkConflictOutcome.Replaced),
+            MavlinkConflictPolicy.KeepExisting => new(kind, id, existing, incoming, MavlinkConflictOutcome.KeptExisting),
+            _ => throw new MavlinkRegistrationException($"{kind} {id} is already registered as {existing}; cannot register {incoming}."),
+        };
 
     private static string Describe(in MavlinkMessageInfo info)
         => $"{info.Name} ({info.PayloadType.FullName}, CRC_EXTRA {info.CrcExtra}, {info.PayloadLength} bytes{(info.Dialect is null ? "" : ", " + info.Dialect)})";
@@ -445,3 +486,4 @@ public sealed class MavlinkMessageTable
             0);
     }
 }
+

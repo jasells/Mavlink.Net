@@ -1,5 +1,4 @@
 using MavLink.Net.Utilities;
-using static MAVLink;
 
 namespace MavLink.Net;
 
@@ -116,7 +115,7 @@ public sealed partial class MavController : IMavControllerMission
             target_system = target,
             target_component = TargetComponent,
             count = (ushort)count,
-            mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+            mission_type = MAV_MISSION_TYPE.MISSION,
         };
 
         Action sendLast = () => Listener.Send(in countMsg);
@@ -185,16 +184,20 @@ public sealed partial class MavController : IMavControllerMission
         byte me = Listener.SystemId;
 
         var requestInt = Listener.FilterByType<mavlink_mission_request_int_t>(target, componentId: null)
-            .Where(m => m.Payload.mission_type == (byte)MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
+            .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
             .Select(m => new MissionReply(m.Payload.seq, null));
 
+        // MISSION_REQUEST is deprecated in favour of MISSION_REQUEST_INT, but vehicles still send it,
+        // and the reply is the same MISSION_ITEM_INT either way.
+#pragma warning disable CS0618
         var requestLegacy = Listener.FilterByType<mavlink_mission_request_t>(target, componentId: null)
-            .Where(m => m.Payload.mission_type == (byte)MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
+#pragma warning restore CS0618
+            .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
             .Select(m => new MissionReply(m.Payload.seq, null));
 
         var ack = Listener.FilterByType<mavlink_mission_ack_t>(target, componentId: null)
-            .Where(m => m.Payload.mission_type == (byte)MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
-            .Select(m => new MissionReply(0, (MAV_MISSION_RESULT)m.Payload.type));
+            .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
+            .Select(m => new MissionReply(0, m.Payload.type));
 
         return Observable.Merge(requestInt, requestLegacy, ack);
     }
@@ -283,11 +286,11 @@ public sealed partial class MavController : IMavControllerMission
         {
             target_system = target,
             target_component = TargetComponent,
-            mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+            mission_type = MAV_MISSION_TYPE.MISSION,
         };
 
         var counts = Listener.FilterByType<mavlink_mission_count_t>(target, componentId: null)
-            .Where(m => m.Payload.mission_type == (byte)MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
+            .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
             .Select(m => (int)m.Payload.count);
 
         var (gotCount, count, _) = await RequestReplyAsync(counts, () => Listener.Send(in list), perAttempt, cancellationToken)
@@ -309,11 +312,11 @@ public sealed partial class MavController : IMavControllerMission
                 target_system = target,
                 target_component = TargetComponent,
                 seq = wanted,
-                mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+                mission_type = MAV_MISSION_TYPE.MISSION,
             };
 
             var replies = Listener.FilterByType<mavlink_mission_item_int_t>(target, componentId: null)
-                .Where(m => m.Payload.mission_type == (byte)MAV_MISSION_TYPE.MISSION
+                .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION
                             && m.Payload.target_system == me
                             && m.Payload.seq == wanted)
                 .Select(m => MissionItem.FromWire(m.Payload));
@@ -343,8 +346,8 @@ public sealed partial class MavController : IMavControllerMission
         {
             target_system = target,
             target_component = TargetComponent,
-            type = (byte)result,
-            mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+            type = result,
+            mission_type = MAV_MISSION_TYPE.MISSION,
         };
 
         Listener.Send(in ack);

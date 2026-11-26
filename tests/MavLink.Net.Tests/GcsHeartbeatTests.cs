@@ -27,7 +27,7 @@ public class GcsHeartbeatTests
 
         using var gcs = GcsHeartbeat.Start(listener, Period);
 
-        var heartbeats = new List<(byte SysId, MAVLink.mavlink_heartbeat_t Payload)>();
+        var heartbeats = new List<(byte SysId, mavlink_heartbeat_t Payload)>();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(Loopback.ArrivalBudget);
 
@@ -37,14 +37,14 @@ public class GcsHeartbeatTests
 
             if (MavlinkFrameReader.TryRead(received.Buffer, IPAddress.Loopback, DateTime.UtcNow,
                                            out var frame, out _) == MavlinkFrameStatus.Ok
-                && frame.MsgId == (uint)MAVLink.MAVLINK_MSG_ID.HEARTBEAT)
+                && frame.MsgId == mavlink_heartbeat_t.MsgId)
             {
-                heartbeats.Add((frame.SystemId, frame.Payload<MAVLink.mavlink_heartbeat_t>()));
+                heartbeats.Add((frame.SystemId, frame.Payload<mavlink_heartbeat_t>()));
             }
         }
 
         // PX4 ignores a heartbeat unless it is type GCS and from a system id other than its own.
-        heartbeats.ShouldAllBe(h => h.Payload.type == (byte)MAVLink.MAV_TYPE.GCS);
+        heartbeats.ShouldAllBe(h => h.Payload.type == MAV_TYPE.GCS);
         heartbeats.ShouldAllBe(h => h.SysId == listener.SystemId);
         gcs.Failures.ShouldBe(0);
     }

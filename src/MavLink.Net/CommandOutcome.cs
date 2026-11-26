@@ -9,15 +9,15 @@ namespace MavLink.Net;
 ///
 /// int Attempts { get; init; }
 ///
-/// MAVLink.MAV_CMD Command { get; init; }
+/// MAV_CMD Command { get; init; }
 ///
 /// TimeSpan Elapsed { get; init; }
 ///
 /// int LostAcks { get; }
 ///
-/// MAVLink.MAV_RESULT? Result { get; init; }
+/// MAV_RESULT? Result { get; init; }
 ///
-/// void Deconstruct(out MAVLink.MAV_CMD Command, out MAVLink.MAV_RESULT? Result, out int Attempts, out TimeSpan Elapsed);
+/// void Deconstruct(out MAV_CMD Command, out MAV_RESULT? Result, out int Attempts, out TimeSpan Elapsed);
 /// 
 /// bool Equals(CommandOutcome other);
 /// 
@@ -49,13 +49,13 @@ namespace MavLink.Net;
 /// <param name="Command"> The command that was sent. </param>
 /// <param name="Result">
 /// The result the vehicle reported, or null if no acknowledgement arrived within any attempt. Null
-/// is distinct from <see cref="MAVLink.MAV_RESULT.FAILED"/> on purpose: "we never heard back" and
+/// is distinct from <see cref="MAV_RESULT.FAILED"/> on purpose: "we never heard back" and
 /// "the vehicle refused" are different problems and want different follow-up.
 /// </param>
 /// <param name="Attempts"> How many times the command was actually transmitted. One or more. </param>
 /// <param name="Elapsed"> Total time across every attempt, not just the one that was answered. </param>
-public readonly record struct CommandOutcome(MAVLink.MAV_CMD Command,
-                                             MAVLink.MAV_RESULT? Result,
+public readonly record struct CommandOutcome(MAV_CMD Command,
+                                             MAV_RESULT? Result,
                                              int Attempts,
                                              TimeSpan Elapsed) 
 {

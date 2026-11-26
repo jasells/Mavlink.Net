@@ -1,3 +1,4 @@
+using CommonMessageId = MavLink.Net.Dialects.Common.MessageId;
 using MavLink.Net;
 using MavLink.Net.Utilities;
 
@@ -58,7 +59,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMilliseconds(75);
 
     /// <summary>The component the vehicle speaks as. PX4 answers on the autopilot component.</summary>
-    public const byte VehicleComponent = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
+    public const byte VehicleComponent = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
 
     private readonly UdpClient _socket;
     private readonly CancellationTokenSource _canceller = new();
@@ -66,13 +67,12 @@ public sealed class FakeVehicle : IAsyncDisposable
     private readonly Func<bool> _heard;
     private readonly MavCommander? _commander;
     private readonly BroadcastListener? _ownedListener;
-    private readonly MAVLink.MavlinkParse _parse = new();
 
     // Every recorded collection below is guarded by this one lock.
     private readonly Lock _gate = new();
     private readonly List<byte> _confirmations = [];
-    private readonly List<MAVLink.mavlink_command_long_t> _longCommands = [];
-    private readonly List<MAVLink.mavlink_command_int_t> _intCommands = [];
+    private readonly List<mavlink_command_long_t> _longCommands = [];
+    private readonly List<mavlink_command_int_t> _intCommands = [];
 
     private int _commandsReceived;
     private int _paramReadsReceived;
@@ -189,7 +189,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     public int DropFirst { get; set; }
 
     /// <summary>The command id to name in the ack. Defaults to whatever was asked for.</summary>
-    public MAVLink.MAV_CMD? AckAs { get; init; }
+    public MAV_CMD? AckAs { get; init; }
 
     /// <summary>Answer the first command with IN_PROGRESS before the real result.</summary>
     public bool InProgressFirst { get; init; }
@@ -198,7 +198,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// Gets or sets the final result every command is acked with. Default ACCEPTED. A command that is
     /// not accepted changes no vehicle state.
     /// </summary>
-    public MAVLink.MAV_RESULT CommandResult { get; set; } = MAVLink.MAV_RESULT.ACCEPTED;
+    public MAV_RESULT CommandResult { get; set; } = MAV_RESULT.ACCEPTED;
 
     /// <summary>Gets or sets a value indicating whether PARAM_REQUEST_READ goes unanswered.</summary>
     public bool IgnoreParamReads { get; set; }
@@ -207,7 +207,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// Gets or sets the side effect of an accepted COMMAND_LONG, run before the ack is sent. None by
     /// default.
     /// </summary>
-    public Action<FakeVehicle, MAVLink.mavlink_command_long_t>? OnAcceptedCommandLong { get; set; }
+    public Action<FakeVehicle, mavlink_command_long_t>? OnAcceptedCommandLong { get; set; }
 
     /// <summary>The vehicle's parameter table. Seeded with <see cref="QnhParameter"/> at the default.</summary>
     public ConcurrentDictionary<string, float> Parameters { get; } = new()
@@ -225,7 +225,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     public int ParamSetsReceived => Volatile.Read(ref _paramSetsReceived);
 
     /// <summary>The most recent COMMAND_LONG received, dropped or not.</summary>
-    public MAVLink.mavlink_command_long_t? LastCommand
+    public mavlink_command_long_t? LastCommand
     {
         get
         {
@@ -249,7 +249,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     }
 
     /// <summary>Every COMMAND_LONG received, in the order it arrived, dropped or not.</summary>
-    public IReadOnlyList<MAVLink.mavlink_command_long_t> LongCommands
+    public IReadOnlyList<mavlink_command_long_t> LongCommands
     {
         get
         {
@@ -261,7 +261,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     }
 
     /// <summary>Every COMMAND_INT received, in the order it arrived, dropped or not.</summary>
-    public IReadOnlyList<MAVLink.mavlink_command_int_t> IntCommands
+    public IReadOnlyList<mavlink_command_int_t> IntCommands
     {
         get
         {
@@ -373,11 +373,11 @@ public sealed class FakeVehicle : IAsyncDisposable
 
     private async Task HandleAsync(MavlinkMessageFrame frame, IPEndPoint replyTo, CancellationToken token)
     {
-        switch ((MAVLink.MAVLINK_MSG_ID)frame.MsgId)
+        switch ((CommonMessageId)frame.MsgId)
         {
-            case MAVLink.MAVLINK_MSG_ID.COMMAND_LONG:
+            case CommonMessageId.COMMAND_LONG:
                 {
-                    var command = frame.Payload<MAVLink.mavlink_command_long_t>();
+                    var command = frame.Payload<mavlink_command_long_t>();
 
                     lock (_gate)
                     {
@@ -385,27 +385,27 @@ public sealed class FakeVehicle : IAsyncDisposable
                         _longCommands.Add(command);
                     }
 
-                    await AnswerCommandAsync(command.command, () => ApplyLong(command), replyTo, token);
+                    await AnswerCommandAsync((ushort)command.command, () => ApplyLong(command), replyTo, token);
                     break;
                 }
 
             // COMMAND_INT is recorded separately rather than normalised into the COMMAND_LONG shape:
             // the point of the COMMAND_INT tests is that its payload survives a retry byte for byte,
             // which a lossy common view would hide.
-            case MAVLink.MAVLINK_MSG_ID.COMMAND_INT:
+            case CommonMessageId.COMMAND_INT:
                 {
-                    var command = frame.Payload<MAVLink.mavlink_command_int_t>();
+                    var command = frame.Payload<mavlink_command_int_t>();
 
                     lock (_gate)
                     {
                         _intCommands.Add(command);
                     }
 
-                    await AnswerCommandAsync(command.command, static () => { }, replyTo, token);
+                    await AnswerCommandAsync((ushort)command.command, static () => { }, replyTo, token);
                     break;
                 }
 
-            case MAVLink.MAVLINK_MSG_ID.PARAM_REQUEST_READ:
+            case CommonMessageId.PARAM_REQUEST_READ:
                 {
                     Interlocked.Increment(ref _paramReadsReceived);
 
@@ -414,10 +414,10 @@ public sealed class FakeVehicle : IAsyncDisposable
                         break;
                     }
 
-                    var request = frame.Payload<MAVLink.mavlink_param_request_read_t>();
+                    var request = frame.Payload<mavlink_param_request_read_t>();
                     string? name = request.param_index >= 0
                         ? OrderedNames().ElementAtOrDefault(request.param_index)
-                        : request.param_id.DecodeAscii();
+                        : request.param_id is { Length: > 0 } requested ? requested : null;
 
                     if (name is not null && Parameters.ContainsKey(name))
                     {
@@ -427,12 +427,12 @@ public sealed class FakeVehicle : IAsyncDisposable
                     break;
                 }
 
-            case MAVLink.MAVLINK_MSG_ID.PARAM_SET:
+            case CommonMessageId.PARAM_SET:
                 {
                     Interlocked.Increment(ref _paramSetsReceived);
 
-                    var set = frame.Payload<MAVLink.mavlink_param_set_t>();
-                    string? name = set.param_id.DecodeAscii();
+                    var set = frame.Payload<mavlink_param_set_t>();
+                    string? name = set.param_id;
 
                     if (!string.IsNullOrEmpty(name))
                     {
@@ -457,12 +457,12 @@ public sealed class FakeVehicle : IAsyncDisposable
         if (InProgressFirst && seen == 1)
         {
             // The real outcome follows the progress update, on the same attempt.
-            await _socket.SendAsync(Ack(commandId, MAVLink.MAV_RESULT.IN_PROGRESS), replyTo, token);
+            await _socket.SendAsync(Ack(commandId, MAV_RESULT.IN_PROGRESS), replyTo, token);
         }
 
         var result = CommandResult;
 
-        if (result == MAVLink.MAV_RESULT.ACCEPTED)
+        if (result == MAV_RESULT.ACCEPTED)
         {
             apply();
         }
@@ -470,7 +470,7 @@ public sealed class FakeVehicle : IAsyncDisposable
         await _socket.SendAsync(Ack(commandId, result), replyTo, token);
     }
 
-    private void ApplyLong(MAVLink.mavlink_command_long_t command)
+    private void ApplyLong(mavlink_command_long_t command)
     {
         OnAcceptedCommandLong?.Invoke(this, command);
     }
@@ -481,45 +481,37 @@ public sealed class FakeVehicle : IAsyncDisposable
     {
         var names = OrderedNames();
 
-        var value = new MAVLink.mavlink_param_value_t
+        var value = new mavlink_param_value_t
         {
             param_value = Parameters[name],
-            param_type = (byte)MAVLink.MAV_PARAM_TYPE.REAL32,
+            param_type = MAV_PARAM_TYPE.REAL32,
             param_index = (ushort)names.IndexOf(name),
             param_count = (ushort)names.Count,
-            param_id = new byte[Param.MaxIdLength],
+            param_id = name,
         };
-        name.EncodeAscii(value.param_id);
 
-        byte[] packet = _parse.GenerateMAVLinkPacket20(
-            MAVLink.MAVLINK_MSG_ID.PARAM_VALUE, value, false, SystemId, VehicleComponent);
+        byte[] packet = Frames.Encode(value, SystemId, VehicleComponent);
 
         await _socket.SendAsync(packet, replyTo, token);
     }
 
     private byte[] Heartbeat()
-        => _parse.GenerateMAVLinkPacket20(
-            MAVLink.MAVLINK_MSG_ID.HEARTBEAT,
-            new MAVLink.mavlink_heartbeat_t
+        => Frames.Encode(new mavlink_heartbeat_t
             {
-                type = (byte)MAVLink.MAV_TYPE.FIXED_WING,
-                autopilot = (byte)MAVLink.MAV_AUTOPILOT.PX4,
-                system_status = (byte)MAVLink.MAV_STATE.STANDBY,
+                type = MAV_TYPE.FIXED_WING,
+                autopilot = MAV_AUTOPILOT.PX4,
+                system_status = MAV_STATE.STANDBY,
                 mavlink_version = 3,
-            },
-            false, SystemId, VehicleComponent);
+            }, SystemId, VehicleComponent);
 
-    private byte[] Ack(ushort command, MAVLink.MAV_RESULT result)
-        => _parse.GenerateMAVLinkPacket20(
-            MAVLink.MAVLINK_MSG_ID.COMMAND_ACK,
-            new MAVLink.mavlink_command_ack_t
+    private byte[] Ack(ushort command, MAV_RESULT result)
+        => Frames.Encode(new mavlink_command_ack_t
             {
-                command = AckAs is null ? command : (ushort)AckAs,
-                result = (byte)result,
+                command = AckAs ?? (MAV_CMD)command,
+                result = result,
                 target_system = 255,
-                target_component = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
-            },
-            false, SystemId, VehicleComponent);
+                target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
+            }, SystemId, VehicleComponent);
 }
 
 /// <summary>

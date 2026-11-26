@@ -1,5 +1,4 @@
 using MavLink.Net.Utilities;
-using static MAVLink;
 
 namespace MavLink.Net;
 
@@ -113,8 +112,8 @@ public sealed record MissionItem(ushort Seq,
         target_system = targetSystem,
         target_component = targetComponent,
         seq = Seq,
-        frame = (byte)Frame,
-        command = (ushort)Command,
+        frame = Frame,
+        command = Command,
         current = 0,
         autocontinue = (byte)(AutoContinue ? 1 : 0), //1 to continue and 0 to not
         param1 = Param1,
@@ -124,7 +123,7 @@ public sealed record MissionItem(ushort Seq,
         x = X,
         y = Y,
         z = Z,
-        mission_type = (byte)MAV_MISSION_TYPE.MISSION,
+        mission_type = MAV_MISSION_TYPE.MISSION,
     };
 
     /// <summary>Reads an item from a MISSION_ITEM_INT the vehicle sent.</summary>
@@ -132,8 +131,8 @@ public sealed record MissionItem(ushort Seq,
     /// <returns> The item. </returns>
     public static MissionItem FromWire(in mavlink_mission_item_int_t wire) => new(
         wire.seq,
-        (MAV_FRAME)wire.frame,
-        (MAV_CMD)wire.command,
+        wire.frame,
+        wire.command,
         wire.autocontinue != 0,
         wire.param1,
         wire.param2,

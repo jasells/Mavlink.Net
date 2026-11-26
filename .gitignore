@@ -260,7 +260,5 @@ paket-files/
 __pycache__/
 *.pyc
 # MavLink.Net extensible rework
-# Phase 0 temporary generated code (tools/Generate-TempCommon.ps1); includes non-MIT pymavlink templates.
-src/MavLink.Net/Generated/
 # Repo-level scratch: pymavlink venv, mavgen staging.
 /obj/

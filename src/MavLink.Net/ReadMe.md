@@ -147,3 +147,48 @@ Console.WriteLine($"{all.Count} parameters loaded");
 
 Use a `BroadcastListener` directly when there is no vehicle to address -- watching the raw stream,
 decoding whatever is on the wire. See the Disposal section above for the lifetime rules either way.
+
+## Dialects and registration
+
+Generated code is one namespace per MAVLink XML file. Core ships `minimal`, `standard` and `common`:
+
+```csharp
+using MavLink.Net.Dialects.Minimal;   // HEARTBEAT, MAV_TYPE, MAV_AUTOPILOT, ...
+using MavLink.Net.Dialects.Standard;  // GLOBAL_POSITION_INT, MAV_BOOL, ...
+using MavLink.Net.Dialects.Common;    // everything else in common.xml, MAV_CMD, ...
+```
+
+Message structs keep their usual names (`mavlink_heartbeat_t`), and each one describes itself:
+`mavlink_heartbeat_t.MsgId`, `.CrcExtra`, `.PayloadLength`, `.Name`. Every struct is unmanaged and
+exactly its wire size, so reading and writing never allocates.
+
+- **Text fields** (`char[N]`) are strings: `status.text = "hello"`, `p.param_id`. Setting text longer
+  than the field truncates it. `text_span` / `param_id_span` give the raw NUL-padded bytes.
+- **Other arrays** are spans over the struct: `hil.controls[3] = 0.5f`. A span can't outlive its struct
+  variable, so copy a struct held in a `readonly` field or `in` parameter to a local before taking one.
+- **Enum fields are typed**: `heartbeat.type = MAV_TYPE.GCS`, `ack.result == MAV_RESULT.ACCEPTED`, with
+  no casts. Where the wire field is narrower than the enum (e.g. `GIMBAL_DEVICE_INFORMATION.cap_flags`),
+  the field keeps its wire type and `cap_flags_enum` gives a checked typed view.
+
+**Registration is explicit.** The three built-in dialects are registered when `MavlinkRegistry` is
+first used. Nothing else registers itself, so the order you call in is the order that applies:
+
+```csharp
+MavlinkRegistry.RegisterDialect(DevelopmentDialect.Instance);
+MavlinkRegistry.RegisterDialect(MyCompanyDialect.Instance);
+
+// Or piece by piece:
+MavlinkRegistry.RegisterMessage<mavlink_my_message_t>();
+MavlinkRegistry.RegisterMessages(MyCompanyDialect.Instance.Messages);
+MavlinkRegistry.RegisterCommand(MY_CMD.DO_MY_THING);
+MavlinkRegistry.RegisterCommands(MyCompanyDialect.Instance.Commands);
+```
+
+Message and command ids are meant to be unique across dialects (upstream guarantees it for its own),
+so registering several -- PX4's `development` and ArduPilot's `ardupilotmega` for a mixed fleet -- is
+simply a union. If an id *is* already registered differently, **the last registration wins**. The
+conflict is reported in the returned `MavlinkRegistrationResult` (`HasConflicts`, `Conflicts`) and
+traced as a warning; pass `MavlinkConflictPolicy.KeepExisting` or `Throw` to change that. Overriding is
+supported but not recommended: give a custom message or command its own id. Replacing a message changes
+its CRC_EXTRA, so frames from any peer still using the original definition fail with a checksum
+mismatch. The generator warns about such collisions at build time (`--cs-check-against`).

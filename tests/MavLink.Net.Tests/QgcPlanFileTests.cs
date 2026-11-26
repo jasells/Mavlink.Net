@@ -1,6 +1,5 @@
 using MavLink.Net;
 using MavLink.Net.Utilities;
-using static MAVLink;
 
 namespace UnitTests;
 

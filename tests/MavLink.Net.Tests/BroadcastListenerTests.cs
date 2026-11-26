@@ -62,7 +62,7 @@ public class BroadcastListenerTests
 
         // Subscribing only now. A replay buffer would hand over the message above, which is exactly
         // what would let a stale response satisfy a later request.
-        var late = await listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var late = await listener.NextAsync<mavlink_attitude_t>(
             ShortWait, cancellationToken: TestContext.Current.CancellationToken);
 
         late.ShouldBeNull("a subscriber must not receive messages dispatched before it subscribed");
@@ -74,7 +74,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 1);
 
         // The send-and-await-response ordering: start the wait, then send.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             ArrivalBudget, cancellationToken: TestContext.Current.CancellationToken);
 
         await SendUntil(BasePort + 1, 0.75f, () => pending.IsCompleted);
@@ -90,7 +90,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 2);
 
         // A timeout is an ordinary outcome here, not an exception.
-        var result = await listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var result = await listener.NextAsync<mavlink_attitude_t>(
             ShortWait, cancellationToken: TestContext.Current.CancellationToken);
 
         result.ShouldBeNull();
@@ -102,7 +102,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 3);
 
         // Only the second roll satisfies the predicate, so the first must not complete the wait.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             ArrivalBudget,
             where: m => m.Payload.roll > 1.0f,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -124,7 +124,7 @@ public class BroadcastListenerTests
     {
         using var listener = new BroadcastListener(BasePort + 4);
 
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromMilliseconds(500),
             where: m => m.Payload.roll > 99f,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -145,7 +145,7 @@ public class BroadcastListenerTests
         // A long timeout, so only the caller's token can end this. Cancelling must stay
         // distinguishable from timing out, which returns null rather than throwing. This is the
         // regression guard for the exception filter in NextAsync.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromSeconds(30), cancellationToken: canceller.Token);
 
         await canceller.CancelAsync();
@@ -170,7 +170,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 17);
 
         await Should.ThrowAsync<ArgumentOutOfRangeException>(
-            () => listener.NextAsync<MAVLink.mavlink_attitude_t>(
+            () => listener.NextAsync<mavlink_attitude_t>(
                       new TimeSpan(5), cancellationToken: TestContext.Current.CancellationToken));
     }
 
@@ -184,7 +184,7 @@ public class BroadcastListenerTests
         using var canceller = new CancellationTokenSource();
 
         // No deadline of its own, so only the caller's token can end this.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             Timeout.InfiniteTimeSpan, cancellationToken: canceller.Token);
 
         await canceller.CancelAsync();
@@ -199,7 +199,7 @@ public class BroadcastListenerTests
 
         // A second vehicle on the same stream. The default sender filter is system 1, so this
         // traffic must not satisfy a wait meant for the local vehicle.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromMilliseconds(600), cancellationToken: TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 40 && !pending.IsCompleted; i++)
@@ -217,7 +217,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 8);
 
         // Component 100 is a camera by MAVLink convention, not the autopilot.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             TimeSpan.FromMilliseconds(600), cancellationToken: TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 40 && !pending.IsCompleted; i++)
@@ -235,7 +235,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 9);
 
         // Null opts out of the sender check, which is how a peripheral's messages are reached.
-        var pending = listener.NextAsync<MAVLink.mavlink_attitude_t>(
+        var pending = listener.NextAsync<mavlink_attitude_t>(
             ArrivalBudget,
             systemId: null,
             componentId: null,
@@ -256,10 +256,10 @@ public class BroadcastListenerTests
     public async Task Latest_ServesTheCurrentValueToALateSubscriber()
     {
         using var listener = new BroadcastListener(BasePort + 10);
-        var cache = listener.Latest<MAVLink.mavlink_attitude_t>();
+        var cache = listener.Latest<mavlink_attitude_t>();
 
         // Prime the cache, then stop sending entirely.
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? primed = null;
+        MavlinkMessage<mavlink_attitude_t>? primed = null;
         using (cache.Subscribe(v => primed ??= v))
         {
             await SendUntil(BasePort + 10, 1.25f, () => primed is not null);
@@ -269,7 +269,7 @@ public class BroadcastListenerTests
 
         // A brand-new subscriber gets the value with no further traffic. This is the difference
         // from Messages, which replays nothing.
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? late = null;
+        MavlinkMessage<mavlink_attitude_t>? late = null;
         using var subscription = cache.Subscribe(v => late ??= v);
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
@@ -287,9 +287,9 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(
             BasePort + 11, stateFreshness: TimeSpan.FromMilliseconds(400));
 
-        var cache = listener.Latest<MAVLink.mavlink_attitude_t>();
+        var cache = listener.Latest<mavlink_attitude_t>();
 
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? primed = null;
+        MavlinkMessage<mavlink_attitude_t>? primed = null;
         using (cache.Subscribe(v => primed ??= v))
         {
             await SendUntil(BasePort + 11, 1.25f, () => primed is not null);
@@ -300,7 +300,7 @@ public class BroadcastListenerTests
         // Link goes quiet for longer than the window. A dead link must not keep looking healthy.
         await Task.Delay(TimeSpan.FromMilliseconds(700), TestContext.Current.CancellationToken);
 
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? stale = null;
+        MavlinkMessage<mavlink_attitude_t>? stale = null;
         using var subscription = cache.Subscribe(v => stale ??= v);
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
@@ -313,7 +313,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 12);
 
         // Traffic arrives before anyone asks for the cache.
-        MAVLink.mavlink_attitude_t? observed = null;
+        mavlink_attitude_t? observed = null;
         using (listener.Messages.Subscribe(_ => observed ??= default))
         {
             await SendUntil(BasePort + 12, 1.25f, () => observed is not null);
@@ -322,8 +322,8 @@ public class BroadcastListenerTests
         observed.ShouldNotBeNull();
 
         // The cache is created now, so it has not seen any of it.
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? cached = null;
-        using var subscription = listener.Latest<MAVLink.mavlink_attitude_t>()
+        MavlinkMessage<mavlink_attitude_t>? cached = null;
+        using var subscription = listener.Latest<mavlink_attitude_t>()
                                          .Subscribe(v => cached ??= v);
         await Task.Delay(150, TestContext.Current.CancellationToken);
 
@@ -337,11 +337,11 @@ public class BroadcastListenerTests
 
         // Same key must not create a second subject, or each call would subscribe to the stream
         // again and leak for the lifetime of the listener.
-        listener.Latest<MAVLink.mavlink_attitude_t>()
-            .ShouldBeSameAs(listener.Latest<MAVLink.mavlink_attitude_t>());
+        listener.Latest<mavlink_attitude_t>()
+            .ShouldBeSameAs(listener.Latest<mavlink_attitude_t>());
 
-        listener.Latest<MAVLink.mavlink_attitude_t>(systemId: 2)
-            .ShouldNotBeSameAs(listener.Latest<MAVLink.mavlink_attitude_t>());
+        listener.Latest<mavlink_attitude_t>(systemId: 2)
+            .ShouldNotBeSameAs(listener.Latest<mavlink_attitude_t>());
     }
 
     [Fact]
@@ -349,8 +349,8 @@ public class BroadcastListenerTests
     {
         using var listener = new BroadcastListener(BasePort + 14);
 
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? frame = null;
-        using var subscription = listener.FilterByType<MAVLink.mavlink_attitude_t>()
+        MavlinkMessage<mavlink_attitude_t>? frame = null;
+        using var subscription = listener.FilterByType<mavlink_attitude_t>()
                                          .Subscribe(m => frame ??= m);
 
         await SendUntil(BasePort + 14, 0.75f, () => frame is not null);
@@ -381,8 +381,8 @@ public class BroadcastListenerTests
     {
         using var listener = new BroadcastListener(BasePort + 15);
 
-        MavlinkMessage<MAVLink.mavlink_attitude_t>? frame = null;
-        using var subscription = listener.FilterByType<MAVLink.mavlink_attitude_t>()
+        MavlinkMessage<mavlink_attitude_t>? frame = null;
+        using var subscription = listener.FilterByType<mavlink_attitude_t>()
                                          .Subscribe(m => frame ??= m);
 
         for (int i = 0; i < 20; i++)
@@ -480,7 +480,7 @@ public class BroadcastListenerTests
         using var listener = new BroadcastListener(BasePort + 19);
 
         var thrown = Should.Throw<InvalidOperationException>(
-            () => listener.Send(new MAVLink.mavlink_heartbeat_t()));
+            () => listener.Send(new mavlink_heartbeat_t()));
 
         // The message is the whole value of this exception: all three remedies, because which one
         // applies depends on how the caller is using the listener.
@@ -509,7 +509,7 @@ public class BroadcastListenerTests
 
         listener.Peer.ShouldBeNull("nothing has been received, so this test would prove nothing");
 
-        listener.Send(new MAVLink.mavlink_heartbeat_t());
+        listener.Send(new mavlink_heartbeat_t());
 
         (await sink.ReceivedAsync(ArrivalBudget)).ShouldBeTrue(
             "the send did not reach the configured DefaultTarget");
@@ -541,7 +541,7 @@ public class BroadcastListenerTests
         listener.Peer.ShouldNotBeNull();
         listener.Peer!.Port.ShouldNotBe(sinkPort);
 
-        listener.Send(new MAVLink.mavlink_heartbeat_t());
+        listener.Send(new mavlink_heartbeat_t());
 
         (await sink.ReceivedAsync(ArrivalBudget)).ShouldBeTrue(
             "the send went to Peer rather than to the configured DefaultTarget");
@@ -564,7 +564,7 @@ public class BroadcastListenerTests
             DefaultTarget = new IPEndPoint(IPAddress.Loopback, defaultPort),
         };
 
-        listener.Send(new MAVLink.mavlink_heartbeat_t(),
+        listener.Send(new mavlink_heartbeat_t(),
                       new IPEndPoint(IPAddress.Loopback, explicitPort));
 
         (await addressed.ReceivedAsync(ArrivalBudget)).ShouldBeTrue(
@@ -596,14 +596,14 @@ public class BroadcastListenerTests
         using var errors = listener.SubscriberErrors.Subscribe(e => reported.TrySetResult(e));
 
         int threw = 0;
-        using var faulty = listener.FilterByType<MAVLink.mavlink_attitude_t>().Subscribe(_ =>
+        using var faulty = listener.FilterByType<mavlink_attitude_t>().Subscribe(_ =>
         {
             Volatile.Write(ref threw, 1);
             throw new InvalidOperationException("subscriber bug");
         });
 
         int deliveredAfter = 0;
-        using var healthy = listener.FilterByType<MAVLink.mavlink_attitude_t>().Subscribe(_ =>
+        using var healthy = listener.FilterByType<mavlink_attitude_t>().Subscribe(_ =>
         {
             if (Volatile.Read(ref threw) == 1)
             {
@@ -645,14 +645,14 @@ public class BroadcastListenerTests
         });
 
         int threw = 0;
-        using var faulty = listener.FilterByType<MAVLink.mavlink_attitude_t>().Subscribe(_ =>
+        using var faulty = listener.FilterByType<mavlink_attitude_t>().Subscribe(_ =>
         {
             Volatile.Write(ref threw, 1);
             throw new InvalidOperationException("subscriber bug");
         });
 
         int deliveredAfter = 0;
-        using var healthy = listener.FilterByType<MAVLink.mavlink_attitude_t>().Subscribe(_ =>
+        using var healthy = listener.FilterByType<mavlink_attitude_t>().Subscribe(_ =>
         {
             if (Volatile.Read(ref threw) == 1)
             {

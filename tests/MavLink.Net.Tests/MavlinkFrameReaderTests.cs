@@ -10,13 +10,14 @@ public class MavlinkFrameReaderTests
 {
     private static readonly IPAddress Sender = IPAddress.Parse("127.0.0.1");
 
-    private static byte[] Generate(MAVLink.MAVLINK_MSG_ID id, object payload, byte sysId, byte compId, int sequence)
-        => new MAVLink.MavlinkParse().GenerateMAVLinkPacket20(id, payload, false, sysId, compId, sequence);
+    private static byte[] Generate<T>(in T payload, byte sysId, byte compId, int sequence)
+        where T : struct
+        => Frames.Encode(in payload, sysId, compId, sequence);
 
     [Fact]
     public void TryRead_RoundTripsAttitude()
     {
-        var sent = new MAVLink.mavlink_attitude_t
+        var sent = new mavlink_attitude_t
         {
             time_boot_ms = 123456,
             roll = 0.25f,
@@ -27,19 +28,19 @@ public class MavlinkFrameReaderTests
             yawspeed = 2.5f,
         };
 
-        byte[] frame = Generate(MAVLink.MAVLINK_MSG_ID.ATTITUDE, sent, 42, 7, 123);
+        byte[] frame = Generate(sent, 42, 7, 123);
 
         var status = MavlinkFrameReader.TryRead(frame, Sender, DateTime.UtcNow,
                                                 out var message, out int consumed);
 
         status.ShouldBe(MavlinkFrameStatus.Ok);
         consumed.ShouldBe(frame.Length);
-        message.MsgId.ShouldBe((uint)MAVLink.MAVLINK_MSG_ID.ATTITUDE);
+        message.MsgId.ShouldBe(mavlink_attitude_t.MsgId);
         message.SystemId.ShouldBe((byte)42);
         message.ComponentId.ShouldBe((byte)7);
         message.Sequence.ShouldBe((byte)123);
 
-        var decoded = message.Payload<MAVLink.mavlink_attitude_t>();
+        var decoded = message.Payload<mavlink_attitude_t>();
         decoded.time_boot_ms.ShouldBe(sent.time_boot_ms);
         decoded.roll.ShouldBe(sent.roll);
         decoded.pitch.ShouldBe(sent.pitch);
@@ -56,9 +57,9 @@ public class MavlinkFrameReaderTests
     public void TryRead_ZeroExtendsTruncatedPayload()
     {
         // Only the leading field is set, so MAVLink 2 drops the 24 trailing zero bytes on the wire.
-        var sent = new MAVLink.mavlink_attitude_t { time_boot_ms = 7 };
+        var sent = new mavlink_attitude_t { time_boot_ms = 7 };
 
-        byte[] frame = Generate(MAVLink.MAVLINK_MSG_ID.ATTITUDE, sent, 1, 1, 0);
+        byte[] frame = Generate(sent, 1, 1, 0);
 
         // Guard the premise: if this is not truncated the test proves nothing.
         frame[1].ShouldBeLessThan((byte)28, "expected MAVLink 2 to truncate the trailing zero bytes");
@@ -68,7 +69,7 @@ public class MavlinkFrameReaderTests
         status.ShouldBe(MavlinkFrameStatus.Ok);
         message.WirePayloadLength.ShouldBe(frame[1]);
 
-        var decoded = message.Payload<MAVLink.mavlink_attitude_t>();
+        var decoded = message.Payload<mavlink_attitude_t>();
         decoded.time_boot_ms.ShouldBe(7u);
         decoded.roll.ShouldBe(0f);
         decoded.yawspeed.ShouldBe(0f);
@@ -80,8 +81,8 @@ public class MavlinkFrameReaderTests
     [Fact]
     public void TryRead_WalksMultipleFramesInOneBuffer()
     {
-        byte[] first = Generate(MAVLink.MAVLINK_MSG_ID.ATTITUDE, new MAVLink.mavlink_attitude_t { roll = 1f }, 1, 1, 10);
-        byte[] second = Generate(MAVLink.MAVLINK_MSG_ID.VIBRATION, new MAVLink.mavlink_vibration_t { time_usec = 99 }, 1, 1, 11);
+        byte[] first = Generate(new mavlink_attitude_t { roll = 1f }, 1, 1, 10);
+        byte[] second = Generate(new mavlink_vibration_t { time_usec = 99 }, 1, 1, 11);
 
         byte[] buffer = [.. first, .. second];
 
@@ -100,14 +101,14 @@ public class MavlinkFrameReaderTests
             remaining = remaining[consumed..];
         }
 
-        decoded.ShouldBe([(uint)MAVLink.MAVLINK_MSG_ID.ATTITUDE, (uint)MAVLink.MAVLINK_MSG_ID.VIBRATION]);
+        decoded.ShouldBe([mavlink_attitude_t.MsgId, mavlink_vibration_t.MsgId]);
     }
 
     //[Fact] test is not valid
     //public void TryRead_DetectsCorruptedMsgID() 
     //{
 
-    //    var heartbeat = new MAVLink.mavlink_heartbeat_t
+    //    var heartbeat = new mavlink_heartbeat_t
     //    {
     //        autopilot = 12,
     //        base_mode = 157,
@@ -116,7 +117,7 @@ public class MavlinkFrameReaderTests
     //        system_status = 4,
     //        type = 21
     //    };
-    //    byte[] frame = Generate(MAVLink.MAVLINK_MSG_ID.HEARTBEAT, heartbeat, 1, 1, 0);
+    //    byte[] frame = Generate(heartbeat, 1, 1, 0);
 
     //    frame[7] ^= 0x01;
 
@@ -130,7 +131,7 @@ public class MavlinkFrameReaderTests
     [Fact]
     public void TryRead_DetectsCorruptedPayload()
     {
-        byte[] frame = Generate(MAVLink.MAVLINK_MSG_ID.ATTITUDE, new MAVLink.mavlink_attitude_t { roll = 1f }, 1, 1, 0);
+        byte[] frame = Generate(new mavlink_attitude_t { roll = 1f }, 1, 1, 0);
 
         frame[12] ^= 0xFF;      // flip a payload bit
 
@@ -147,7 +148,7 @@ public class MavlinkFrameReaderTests
     [Fact]
     public void TryRead_ReportsIncompleteFrame()
     {
-        byte[] frame = Generate(MAVLink.MAVLINK_MSG_ID.ATTITUDE, new MAVLink.mavlink_attitude_t { roll = 1f }, 1, 1, 0);
+        byte[] frame = Generate(new mavlink_attitude_t { roll = 1f }, 1, 1, 0);
 
         var status = MavlinkFrameReader.TryRead(frame.AsSpan(0, frame.Length - 1), Sender, DateTime.UtcNow, out _, out int consumed);
 
@@ -167,11 +168,11 @@ public class MavlinkFrameReaderTests
     [Fact]
     public void Registry_ResolvesKnownDialectMessages()
     {
-        MavlinkRegistry.TryGet((uint)MAVLink.MAVLINK_MSG_ID.ATTITUDE, out var attitude).ShouldBeTrue();
+        MavlinkRegistry.TryGet(mavlink_attitude_t.MsgId, out var attitude).ShouldBeTrue();
         attitude.Name.ShouldBe("ATTITUDE");
         attitude.PayloadLength.ShouldBe(28);
 
-        MavlinkRegistry.TryGet((uint)MAVLink.MAVLINK_MSG_ID.VIBRATION, out var vibration).ShouldBeTrue();
+        MavlinkRegistry.TryGet(mavlink_vibration_t.MsgId, out var vibration).ShouldBeTrue();
         vibration.PayloadLength.ShouldBe(32);
     }
 }

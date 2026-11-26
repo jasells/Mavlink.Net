@@ -46,10 +46,10 @@ if (args.Contains("--wrappers"))
     return;
 }
 
-// The legacy comparison used to come from a prebuilt package, which shipped as a Debug build
-// and had to be measured with the optimizations validator switched off. MavlinkParse is now
-// generated from source and compiled Release alongside everything else, so the validator
-// is left on and these numbers no longer carry a JIT-deoptimization penalty.
+// The legacy MavlinkParse baselines were removed when the generator moved to the split layout,
+// which no longer emits MavlinkParse; historical legacy numbers remain in README.md. Everything
+// measured here is compiled Release from source, so BenchmarkDotNet's optimizations validator
+// is left on.
 
 // args are forwarded so BenchmarkDotNet switches like "--job short" or "--filter" work.
 BenchmarkRunner.Run<ParseBenchmarks>(args: forwarded);
@@ -62,8 +62,8 @@ static void PrintSizes()
     Console.WriteLine($"  MavlinkMessage                      {Unsafe.SizeOf<MavlinkMessageFrame>(),5}");
     Console.WriteLine();
 
-    Report<MAVLink.mavlink_attitude_t>("ATTITUDE");
-    Report<MAVLink.mavlink_position_target_global_int_t>("POSITION_TARGET_GLOBAL_INT");
+    Report<mavlink_attitude_t>("ATTITUDE");
+    Report<mavlink_position_target_global_int_t>("POSITION_TARGET_GLOBAL_INT");
     Console.WriteLine();
 
     static void Report<T>(string name)

@@ -1,4 +1,3 @@
-using static MAVLink;
 
 namespace MavLink.Net.Utilities;
 

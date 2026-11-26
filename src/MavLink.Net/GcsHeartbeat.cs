@@ -95,11 +95,11 @@ public sealed class GcsHeartbeat : IDisposable, IGcsHeartbeat1
         }
     }
 
-    private static readonly MAVLink.mavlink_heartbeat_t Heartbeat = new()
+    private static readonly mavlink_heartbeat_t Heartbeat = new()
     {
-        type = (byte)MAVLink.MAV_TYPE.GCS,
-        autopilot = (byte)MAVLink.MAV_AUTOPILOT.INVALID,
-        system_status = (byte)MAVLink.MAV_STATE.ACTIVE,
+        type = MAV_TYPE.GCS,
+        autopilot = MAV_AUTOPILOT.INVALID,
+        system_status = MAV_STATE.ACTIVE,
         mavlink_version = 3,
     };
 

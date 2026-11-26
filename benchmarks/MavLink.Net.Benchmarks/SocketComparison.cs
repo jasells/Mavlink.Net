@@ -52,13 +52,11 @@ internal static class SocketComparison
     private const string Floor = "pooled + span (replica)";
     private const string ByteArrayOnly = "byte[] loop, no parse";
     private const string ByteArraySpan = "byte[] + span parse";
-    private const string PooledLegacy = "pooled + legacy parse";
-    private const string ByteArrayLegacy = "byte[] + legacy parse";
     private const string Real = "BroadcastListener (real)";
 
     /// <summary>Display order: cheapest first, so the deltas read top to bottom.</summary>
     private static readonly string[] DisplayOrder =
-        [Floor, ByteArrayOnly, ByteArraySpan, PooledLegacy, ByteArrayLegacy, Real];
+        [Floor, ByteArrayOnly, ByteArraySpan, Real];
 
     /// <summary>
     /// Runs every configuration and prints the comparison.
@@ -74,12 +72,10 @@ internal static class SocketComparison
 
         (string Name, string Includes, Func<int, Action, IBenchListener> Factory)[] configs =
         [
-            (ByteArrayOnly,   "socket, byte[]",         (p, cb) => new ByteArrayLoopListener(p, ParseMode.None, cb)),
-            (ByteArrayLegacy, "socket, byte[], legacy", (p, cb) => new ByteArrayLoopListener(p, ParseMode.Legacy, cb)),
-            (ByteArraySpan,   "socket, byte[], span",   (p, cb) => new ByteArrayLoopListener(p, ParseMode.Span, cb)),
-            (PooledLegacy,    "socket, legacy",         (p, cb) => new PooledLoopListener(p, ParseMode.Legacy, cb)),
-            (Floor,           "socket, span",           (p, cb) => new PooledLoopListener(p, ParseMode.Span, cb)),
-            (Real,            "socket, span, Rx",       (p, cb) => new RealListenerAdapter(p, cb)),
+            (ByteArrayOnly, "socket, byte[]",       (p, cb) => new ByteArrayLoopListener(p, ParseMode.None, cb)),
+            (ByteArraySpan, "socket, byte[], span", (p, cb) => new ByteArrayLoopListener(p, ParseMode.Span, cb)),
+            (Floor,         "socket, span",         (p, cb) => new PooledLoopListener(p, ParseMode.Span, cb)),
+            (Real,          "socket, span, Rx",     (p, cb) => new RealListenerAdapter(p, cb)),
         ];
 
         var results = new List<RunResult>();
@@ -98,32 +94,29 @@ internal static class SocketComparison
     /// </summary>
     private static byte[][] BuildFrames()
     {
-        var parser = new MAVLink.MavlinkParse();
         var frames = new List<byte[]>();
 
         // Every field is set deliberately: MAVLink 2 truncates trailing zero bytes, so a
         // partially-filled struct produces unrealistically tiny frames.
-        for (int seq = 0; seq < 8; seq++)
+        for (byte seq = 0; seq < 8; seq++)
         {
-            frames.Add(parser.GenerateMAVLinkPacket20(
-                MAVLink.MAVLINK_MSG_ID.ATTITUDE,
-                new MAVLink.mavlink_attitude_t
+            frames.Add(BenchParse.Encode(
+                new mavlink_attitude_t
                 {
                     time_boot_ms = (uint)(1000 + seq), roll = 0.1f + seq, pitch = 0.2f + seq, yaw = 0.3f + seq,
                     rollspeed = 0.4f + seq, pitchspeed = 0.5f + seq, yawspeed = 0.6f + seq,
                 },
-                false, 1, 1, seq));
+                seq));
 
-            frames.Add(parser.GenerateMAVLinkPacket20(
-                MAVLink.MAVLINK_MSG_ID.POSITION_TARGET_GLOBAL_INT,
-                new MAVLink.mavlink_position_target_global_int_t
+            frames.Add(BenchParse.Encode(
+                new mavlink_position_target_global_int_t
                 {
                     time_boot_ms = (uint)(2000 + seq), lat_int = 344944720, lon_int = -865160830,
                     alt = 171.9f + seq, vx = 1.1f, vy = 2.2f, vz = 3.3f,
                     afx = 4.4f, afy = 5.5f, afz = 6.6f, yaw = 1.57f, yaw_rate = 0.25f,
-                    type_mask = 0x0FFF, coordinate_frame = 6,
+                    type_mask = (POSITION_TARGET_TYPEMASK)0x0FFF, coordinate_frame = MAV_FRAME.GLOBAL_RELATIVE_ALT_INT,
                 },
-                false, 1, 1, seq));
+                seq));
         }
 
         return [.. frames];
@@ -200,20 +193,17 @@ internal static class SocketComparison
 
         // The attribution only holds if the components are independent. Bail rather than print
         // arithmetic we cannot stand behind.
-        if (!byName.ContainsKey(Floor) || !byName.ContainsKey(ByteArraySpan) ||
-            !byName.ContainsKey(PooledLegacy) || !byName.ContainsKey(Real))
+        if (!byName.ContainsKey(Floor) || !byName.ContainsKey(ByteArraySpan) || !byName.ContainsKey(Real))
         {
             return;
         }
 
         double floor = byName[Floor].AllocPerDatagram;
         double byteArray = byName[ByteArraySpan].AllocPerDatagram - floor;
-        double legacy = byName[PooledLegacy].AllocPerDatagram - floor;
         double rx = byName[Real].AllocPerDatagram - floor;
 
-        PrintAttribution(floor, byteArray, legacy, rx);
-        PrintCrossCheck(byName, floor, byteArray, legacy);
-        PrintAdditive(floor, legacy, rx, byName[Real].AllocPerDatagram);
+        PrintAttribution(floor, byteArray, rx);
+        PrintCrossCheck(byName, floor, byteArray);
     }
 
     private static void PrintMeasured(List<RunResult> results, Dictionary<string, RunResult> byName)
@@ -252,24 +242,21 @@ internal static class SocketComparison
         Console.WriteLine();
     }
 
-    private static void PrintAttribution(double floor, double byteArray, double legacy, double rx)
+    private static void PrintAttribution(double floor, double byteArray, double rx)
     {
         Console.WriteLine("COST ATTRIBUTION (bytes per datagram, derived from the rows above)");
         Console.WriteLine($"  socket machinery + span parse .....  {floor,7:F1}   floor; span parse itself is free");
         Console.WriteLine($"  byte[] per datagram ...............  {byteArray,7:+0.0;-0.0}   [{ByteArraySpan}] - [{Floor}]");
-        Console.WriteLine($"  legacy parser .....................  {legacy,7:+0.0;-0.0}   [{PooledLegacy}] - [{Floor}]");
         Console.WriteLine($"  Rx publishing .....................  {rx,7:+0.0;-0.0}   [{Real}] - [{Floor}]");
         Console.WriteLine();
     }
 
-    private static void PrintCrossCheck(
-        Dictionary<string, RunResult> byName, double floor, double byteArray, double legacy)
+    private static void PrintCrossCheck(Dictionary<string, RunResult> byName, double floor, double byteArray)
     {
         Console.WriteLine("CROSS-CHECK (does the model predict the rows it was NOT derived from?)");
 
         // Only rows excluded from the derivation above are genuine predictions.
         CheckRow(byName, ByteArrayOnly, floor + byteArray, $"{floor:F1} + {byteArray:F1}");
-        CheckRow(byName, ByteArrayLegacy, floor + byteArray + legacy, $"{floor:F1} + {byteArray:F1} + {legacy:F1}");
 
         Console.WriteLine();
     }
@@ -289,20 +276,5 @@ internal static class SocketComparison
         string verdict = errorPct <= 2.0 ? "ok" : $"MISMATCH ({errorPct:F1}% off)";
 
         Console.WriteLine($"  {name,-26} {workings,-26} = {predicted,7:F1}  vs measured {measured,7:F1}   {verdict}");
-    }
-
-    private static void PrintAdditive(double floor, double legacy, double rx, double realMeasured)
-    {
-        double hypothetical = floor + legacy + rx;
-        double savedPct = hypothetical == 0 ? 0 : 100.0 * legacy / hypothetical;
-
-        Console.WriteLine("ADDITIVE, NOT OFFSETTING");
-        Console.WriteLine($"  legacy parser in today's pipeline would cost  " +
-                          $"{floor:F1} + {legacy:F1} + {rx:F1} = {hypothetical,7:F1} B/datagram");
-        Console.WriteLine($"  today's pipeline actually costs               " +
-                          $"{floor:F1} + {rx:F1}{new string(' ', 8)} = {realMeasured,7:F1} B/datagram");
-        Console.WriteLine($"  the span rewrite saved {legacy:F1} B/datagram ({savedPct:F0}%); " +
-                          $"Rx publishing is unchanged by it.");
-        Console.WriteLine();
     }
 }

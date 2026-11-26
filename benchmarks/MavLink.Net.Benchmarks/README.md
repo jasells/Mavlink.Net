@@ -13,6 +13,8 @@ to `BenchmarkRunner`.
 
 ## Headline result
 
+> Legacy MavlinkParse rows are historical (pre-Phase 2); the split-layout generator no longer emits MavlinkParse, so these baselines were removed from the suite.
+
 The span reader replaces the legacy stream parser on the receive path. Measured per frame, it is
 **5.9-9.0x faster and allocates nothing at all**:
 
@@ -100,6 +102,8 @@ dotnet run -c Release -- --socket --count 2000     # quick smoke run
 
 ## What the microbenchmarks compare
 
+> Legacy MavlinkParse rows are historical (pre-Phase 2); the split-layout generator no longer emits MavlinkParse, so these baselines were removed from the suite.
+
 `ParseBenchmarks.cs` puts the legacy stream parser (`MAVLink.MavlinkParse.ReadPacket`) next to the
 new span reader (`MavlinkFrameReader.TryRead`), across three payload sizes — `ATTITUDE` (28 B),
 `ESTIMATOR_STATUS` (42 B) and `POSITION_TARGET_GLOBAL_INT` (51 B) — to show how cost scales with
@@ -119,6 +123,8 @@ Frames are built with the package's own generator in `[GlobalSetup]`, so they ar
 than hand-rolled.
 
 ## What the socket comparison does
+
+> Legacy MavlinkParse rows are historical (pre-Phase 2); the split-layout generator no longer emits MavlinkParse, so these baselines were removed from the suite.
 
 `SocketComparison.cs` varies the **receive loop** (pooled buffers vs `byte[]` per datagram) and the
 **parser** (none / legacy / span) independently over UDP loopback, then attributes the allocation
@@ -155,8 +161,13 @@ which the listener dropped 0.6% of datagrams, and `alloc/dgram` is normalised by
 ## Artifacts
 
 `BenchmarkDotNet.Artifacts/` is committed, so a run shows up as a diff against the last recorded
-numbers. Note that the checked-in report is from a `--job dry` run and is **not** a valid
-measurement — it is there as a format placeholder, and is not the source of the headline table
-above. Replace it with a real run before quoting any figure from it.
+numbers. The checked-in `ParseBenchmarks` report is a real `DefaultJob` run from Phase 2 (2026-11-26,
+Ryzen 7 7700X). It is not the source of the headline table above, which predates it and includes
+the removed legacy baselines. Before quoting figures, check the environment block at the top of the
+report: numbers from different machines or jobs aren't directly comparable.
+
+Each run overwrites those reports. [`results/ParseBenchmarks-history.md`](results/ParseBenchmarks-history.md)
+keeps every recorded `ParseBenchmarks` run, including the Phase 1 legacy-vs-span comparison that the
+current suite can no longer produce. Add a section there when you record a new run.
 
 Results are machine-specific. Compare runs from the same machine, not across machines.

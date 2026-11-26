@@ -32,7 +32,7 @@ public class MavlinkControllerTests
     /// </remarks>
     private const byte VehicleSystem = 7;
 
-    private const byte AutopilotComponent = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
+    private const byte AutopilotComponent = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
 
     /// <summary>How long to keep sending before giving up on a message that should arrive.</summary>
     private static readonly TimeSpan ArrivalBudget = Loopback.ArrivalBudget;
@@ -49,11 +49,11 @@ public class MavlinkControllerTests
     /// </summary>
     private static readonly TimeSpan FastHeartbeat = TimeSpan.FromMilliseconds(40);
 
-    private static MAVLink.mavlink_heartbeat_t VehicleHeartbeat => new()
+    private static mavlink_heartbeat_t VehicleHeartbeat => new()
     {
-        type = (byte)MAVLink.MAV_TYPE.FIXED_WING,
-        autopilot = (byte)MAVLink.MAV_AUTOPILOT.PX4,
-        system_status = (byte)MAVLink.MAV_STATE.STANDBY,
+        type = MAV_TYPE.FIXED_WING,
+        autopilot = MAV_AUTOPILOT.PX4,
+        system_status = MAV_STATE.STANDBY,
         mavlink_version = 3,
     };
 
@@ -298,7 +298,7 @@ public class MavlinkControllerTests
         {
             Loopback.SendMessage(
                 port,
-                new MAVLink.mavlink_attitude_t { roll = 0.5f },
+                new mavlink_attitude_t { roll = 0.5f },
                 sysId: (byte)(VehicleSystem + 1),
                 compId: AutopilotComponent);
         }
@@ -354,12 +354,12 @@ public class MavlinkControllerTests
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = mav.StatusTextRx.Subscribe(_ => arrived.TrySetResult());
 
-        const byte camera = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_CAMERA;
+        const byte camera = (byte)MAV_COMPONENT.MAV_COMP_ID_CAMERA;
         var deadline = DateTime.UtcNow + ArrivalBudget;
 
         while (!arrived.Task.IsCompleted && DateTime.UtcNow < deadline)
         {
-            Loopback.SendMessage(port, new MAVLink.mavlink_statustext_t(), VehicleSystem, camera);
+            Loopback.SendMessage(port, new mavlink_statustext_t(), VehicleSystem, camera);
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
@@ -625,7 +625,7 @@ public class MavlinkControllerTests
         await using var mav = await StartedAsync(port);
 
         var setting = mav.SetParameterAsync(
-            name, 30f, MAVLink.MAV_PARAM_TYPE.REAL32, timeout: ArrivalBudget,
+            name, 30f, MAV_PARAM_TYPE.REAL32, timeout: ArrivalBudget,
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Clamped, as PX4 would.
@@ -664,17 +664,16 @@ public class MavlinkControllerTests
     /// <param name="index"> The <c>param_index</c>. </param>
     /// <param name="count"> The <c>param_count</c>. </param>
     /// <returns> A PARAM_VALUE as the vehicle would report it. </returns>
-    private static MAVLink.mavlink_param_value_t NamedParameter(string name, float value, ushort index, ushort count)
+    private static mavlink_param_value_t NamedParameter(string name, float value, ushort index, ushort count)
     {
-        var p = new MAVLink.mavlink_param_value_t
+        var p = new mavlink_param_value_t
         {
             param_value = value,
-            param_type = (byte)MAVLink.MAV_PARAM_TYPE.REAL32,
+            param_type = MAV_PARAM_TYPE.REAL32,
             param_index = index,
             param_count = count,
-            param_id = new byte[Param.MaxIdLength],
+            param_id = name,
         };
-        name.EncodeAscii(p.param_id);
 
         return p;
     }
@@ -687,7 +686,7 @@ public class MavlinkControllerTests
     /// <param name="request"> The in-flight request. </param>
     /// <param name="replies"> The PARAM_VALUEs to answer with. </param>
     /// <returns> A task that completes when the request does, or the budget expires. </returns>
-    private static async Task AnswerUntil(int port, Task request, params MAVLink.mavlink_param_value_t[] replies)
+    private static async Task AnswerUntil(int port, Task request, params mavlink_param_value_t[] replies)
     {
         var deadline = DateTime.UtcNow + ArrivalBudget;
 
@@ -840,7 +839,7 @@ public class MavlinkControllerTests
         var reported = new TaskCompletionSource<MavSubscriberException>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var errors = mav.Errors.OfType<MavSubscriberException>().Subscribe(e => reported.TrySetResult(e));
 
-        using var raw = mav.Listener.FilterByType<MAVLink.mavlink_attitude_t>(VehicleSystem, AutopilotComponent)
+        using var raw = mav.Listener.FilterByType<mavlink_attitude_t>(VehicleSystem, AutopilotComponent)
             .Subscribe(_ => throw new InvalidOperationException("raw subscriber bug"));
 
         await SendUntil(port, "Attitude", () => reported.Task.IsCompleted, VehicleSystem, AutopilotComponent);
@@ -919,7 +918,7 @@ public class MavlinkControllerTests
     ///<summary>
     /// Sends Heartbeat, SystemStatus, Attitude, StatusText, Parameter messages.
     /// Note: Parameter messages will invoke errors on a consuming <see cref="MavController"/>
-    /// due to empty <see cref="MAVLink.mavlink_param_value_t.param_id"/>
+    /// due to empty <see cref="mavlink_param_value_t.param_id"/>
     ///</summary>
     /// <param name="port"> The controller's port. </param>
     /// <param name="stream"> Which message type to send. </param>
@@ -933,16 +932,16 @@ public class MavlinkControllerTests
                 Loopback.SendMessage(port, VehicleHeartbeat, sysId, compId);
                 break;
             case "SystemStatus":
-                Loopback.SendMessage(port, new MAVLink.mavlink_sys_status_t { load = 250 }, sysId, compId);
+                Loopback.SendMessage(port, new mavlink_sys_status_t { load = 250 }, sysId, compId);
                 break;
             case "Attitude":
-                Loopback.SendMessage(port, new MAVLink.mavlink_attitude_t { roll = 0.25f }, sysId, compId);
+                Loopback.SendMessage(port, new mavlink_attitude_t { roll = 0.25f }, sysId, compId);
                 break;
             case "StatusText":
-                Loopback.SendMessage(port, new MAVLink.mavlink_statustext_t(), sysId, compId);
+                Loopback.SendMessage(port, new mavlink_statustext_t(), sysId, compId);
                 break;
             case "Parameter":
-                Loopback.SendMessage(port, new MAVLink.mavlink_param_value_t { param_count = 1 }, sysId, compId);
+                Loopback.SendMessage(port, new mavlink_param_value_t { param_count = 1 }, sysId, compId);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(stream), stream, "unknown stream");

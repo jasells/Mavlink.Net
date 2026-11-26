@@ -95,34 +95,28 @@ public struct MavlinkMessageFrame
     /// <summary>
     /// Decodes the payload as one of the generated Pack=1 dialect structs.
     /// </summary>
-    /// <typeparam name="T"> The generated payload struct, e.g. <c>MAVLink.mavlink_attitude_t</c>. </typeparam>
+    /// <typeparam name="T"> The generated payload struct, e.g. <c>mavlink_attitude_t</c>. </typeparam>
     /// <returns> The decoded payload. </returns>
     /// <remarks>
     /// <para>
-    /// For the 144 dialect messages whose payload struct is unmanaged this is a reinterpret, not a
-    /// copy-and-parse: they are laid out sequentially with Pack=1 in wire order, so the bytes map
-    /// straight onto the fields.
+    /// Every generated payload struct is unmanaged and laid out sequentially with Pack=1 in wire
+    /// order, array fields included (as fixed buffers), so this is a reinterpret, not a copy-and-parse,
+    /// and never allocates. Bytes the sender truncated (MAVLink 2) read as zero.
     /// </para>
     /// <para>
-    /// The other 102 carry fixed-size arrays -- <c>byte[]</c> with
-    /// <c>[MarshalAs(ByValArray, SizeConst = n)]</c> -- which makes them managed types that cannot be
-    /// blitted: reinterpreting wire bytes into a reference field would hand the GC a pointer chosen
-    /// by whoever sent the datagram. Those go through <see cref="MavlinkMarshal"/> instead, which
-    /// marshals the arrays properly at the cost of an allocation.
-    /// </para>
-    /// <para>
-    /// The branch is on <see cref="RuntimeHelpers.IsReferenceOrContainsReferences{T}"/>, a JIT
-    /// intrinsic that folds to a constant per closed generic. The unused half is compiled away, so
-    /// an unmanaged payload costs exactly what it did when this method was constrained to
-    /// <c>unmanaged</c>.
+    /// A struct that contains references cannot be reinterpreted from wire bytes -- that would hand the
+    /// GC a pointer chosen by whoever sent the datagram -- so it is rejected. The check is a JIT
+    /// intrinsic that folds to a constant per closed generic, so it costs nothing on the normal path.
     /// </para>
     /// </remarks>
+    /// <exception cref="NotSupportedException"> <typeparamref name="T"/> contains references. </exception>
     public readonly T Payload<T>()
         where T : struct
     {
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
         {
-            return MarshalPayload<T>();
+            throw new NotSupportedException(
+                $"{typeof(T).Name} contains references; MAVLink payload structs must be unmanaged.");
         }
 
         if (Unsafe.SizeOf<T>() > MaxPayloadLength)
@@ -133,30 +127,6 @@ public struct MavlinkMessageFrame
 
         return Unsafe.ReadUnaligned<T>(
             ref Unsafe.As<MavlinkPayloadBuffer, byte>(ref Unsafe.AsRef(in _payload)));
-    }
-
-    /// <summary>
-    /// Decodes a payload struct that contains managed fields.
-    /// </summary>
-    /// <remarks>
-    /// Goes through <see cref="MavlinkMarshal"/>. The full-length buffer gives the MAVLink 2
-    /// zero-extension for free, since anything the sender truncated stays zero.
-    /// </remarks>
-    /// <typeparam name="T"> The generated payload struct. </typeparam>
-    /// <returns> The decoded payload. </returns>
-    private readonly T MarshalPayload<T>()
-        where T : struct
-    {
-        int size = Marshal.SizeOf<T>();
-
-        if (size > MaxPayloadLength)
-        {
-            throw new ArgumentException(
-                $"{typeof(T).Name} marshals to {size} bytes, larger than a MAVLink payload.", nameof(T));
-        }
-
-        ReadOnlySpan<byte> source = _payload;
-        return MavlinkMarshal.FromBytes<T>(source[..WirePayloadLength]);
     }
 
     /// <summary>

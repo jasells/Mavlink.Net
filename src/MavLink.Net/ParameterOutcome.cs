@@ -10,12 +10,12 @@ namespace MavLink.Net
         bool IsTimeout { get; }
         string Name { get; init; }
         bool Received { get; init; }
-        MAVLink.MAV_PARAM_TYPE Type { get; init; }
+        MAV_PARAM_TYPE Type { get; init; }
         float Value { get; init; }
         static abstract ParameterOutcome FromCache(string name, Parameter cached, TimeSpan elapsed);
         static abstract ParameterOutcome FromReceived(string name, Parameter received, int attempts, TimeSpan elapsed);
         static abstract ParameterOutcome Timeout(string name, int attempts, TimeSpan elapsed);
-        void Deconstruct(out string Name, out float Value, out MAVLink.MAV_PARAM_TYPE Type, out int Index, out int Count, out bool Received, out int Attempts, out TimeSpan Elapsed);
+        void Deconstruct(out string Name, out float Value, out MAV_PARAM_TYPE Type, out int Index, out int Count, out bool Received, out int Attempts, out TimeSpan Elapsed);
         bool Equals(object obj);
         bool Equals(ParameterOutcome other);
         int GetHashCode();
@@ -30,7 +30,7 @@ namespace MavLink.Net
     public readonly record struct ParameterOutcome(
         string Name,
         float Value,
-        MAVLink.MAV_PARAM_TYPE Type,
+        MAV_PARAM_TYPE Type,
         int Index,
         int Count,
         bool Received,
