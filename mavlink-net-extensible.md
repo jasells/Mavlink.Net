@@ -60,10 +60,15 @@ Target:
   - **Known flaky test (not fixed, by choice):** `MavlinkControllerTests.Dispose_StopsTheHeartbeatBeforeClosingTheListener` failed once in VS with `Sent` 2 vs 1.
     - Likely cause: the test snapshots `Sent` *before* `Dispose`, and an in-flight 40ms tick legitimately completes during `Dispose`, because `GcsHeartbeat.Dispose` waits for in-flight callbacks.
     - Fix if it recurs: snapshot after `Dispose` returns, wait a few periods, then assert unchanged. Keep the `Failures == 0` order check.
-  - **Known flaky test (seen in Phase 2, not yet investigated):** `MavCommanderTests.SendCommandInt_WhenAcked_SendsOnce` failed once in more than 5 runs: `vehicle.IntCommands.Count` was 2 instead of 1, with two acks seen.
-    - Likely cause, unconfirmed: the per-attempt `AttemptTimeout` is only 75ms (`MavCommanderTests.cs:32`, tuned for run time). If scheduling under parallel test load delays the fake vehicle's ack past it, the commander legitimately retries. The vehicle then receives and acks both copies, and the first ack still completes the call as ACCEPTED.
-    - To investigate: record per-attempt timing in `FakeVehicle` or the commander when it recurs. Check whether the first ack arrived after the attempt deadline (a genuine retry, so a test-timing problem) or before it (a commander bug: an ack received but not matched, or a resend racing the ack).
-    - Possible fixes: give the "sends once" tests a larger per-attempt timeout, since they never wait for a missing ack and pay nothing for it, or assert on attempts reported in `CommandOutcome.Attempts` alongside the count.
+  - **Flaky test, resolved (Phase 4):** `MavCommanderTests.SendCommandInt_WhenAcked_SendsOnce` failed again under Fine Code Coverage (317 ms, 2 sends).
+    - **Confirmed cause:** test timing, not the commander. The "acked first time, so sent once" tests ran with the 75ms per-attempt `AttemptTimeout`. Under coverage instrumentation the loopback round trip can exceed it: attempt 1 times out, the commander legitimately retries, and the vehicle acks both.
+    - **Fix:** a new `AckedBudget` (2 s) for tests that expect the first-attempt ack. It's a ceiling, not a cost; the suite's duration is unchanged. Applied to:
+      - `SendCommandInt_WhenAcked_SendsOnce`, which also now asserts `Attempts == 1`
+      - the `SendOneCommandAsync` helper when `dropFirst == 0` (covering `DoesNotResendWhenAckedFirstTime` and `ReportsOneAttemptWhenAckedFirstTime`, which had the same race)
+      - `SendCommandInt_FillsTargetFromTheCommander` (`Attempts = 1`, so its race was receipt-versus-assert)
+    - `SendCommandInt_KeepsAnExplicitTarget` never gets an ack (`dropFirst = int.MaxValue`), so it keeps the short budget and now waits for the vehicle to record the command before asserting.
+    - Tests that deliberately burn attempts keep 75ms.
+    - **Verified:** 5 plain runs and 3 coverage runs, all 280 passing.
 
 - MSBump goes away with the legacy projects (the `.msbump` files and package refs live in `MavLink.Net.Core`/`.Extensions`). Until the CI track lands, csproj `PackageVersion`/`AssemblyVersion` are local placeholders (`1.0.0-local`) in the first `PropertyGroup`, which is where EasyVersion.Core stamps later. No CI script work in this phase.
 

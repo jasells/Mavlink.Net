@@ -31,6 +31,12 @@ public class MavCommanderTests
     // never come, so it is the single biggest lever on this class's run time.
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromMilliseconds(75);
 
+    // For tests that expect the ack on the FIRST attempt and then assert nothing was resent. A ceiling,
+    // not a cost: the ack lands in milliseconds and the wait ends there. With AttemptTimeout instead,
+    // a slow round trip (coverage instrumentation, a loaded machine) times the first attempt out, the
+    // commander legitimately retries, and the vehicle acks both -- a test failure that is not a bug.
+    private static readonly TimeSpan AckedBudget = TimeSpan.FromSeconds(2);
+
     // How many acks the "drops a few, then answers" scenario withholds. Two rather than one so a
     // resend is proved to repeat rather than merely to happen once, and comfortably under the
     // commander's Attempts so the command still gets through.
@@ -79,7 +85,8 @@ public class MavCommanderTests
             var result = await vehicle.Commander.SendCommandAsync(
                 MAV_CMD.REQUEST_MESSAGE,
                 new mavlink_command_long_t { param1 = mavlink_system_time_t.MsgId },
-                cancellationToken: TestContext.Current.CancellationToken);
+                dropFirst == 0 ? AckedBudget : null, // null: the vehicle's short default, for tests that burn attempts
+                TestContext.Current.CancellationToken);
 
             return new Exchange(vehicle, result);
         }
@@ -932,10 +939,11 @@ public class MavCommanderTests
             var result = await commander.SendCommandAsync(
                 Param1PayloadCommand,
                 new mavlink_command_int_t { param1 = 2f },
-                AttemptTimeout,
+                AckedBudget,
                 TestContext.Current.CancellationToken);
 
             result.Result.ShouldBe(MAV_RESULT.ACCEPTED);
+            result.Attempts.ShouldBe(1, "acked on the first attempt");
         }
 
         // Settle before proving an absence, as the other negative assertions here do.
@@ -968,7 +976,7 @@ public class MavCommanderTests
             await commander.SendCommandAsync(
                 Param1PayloadCommand,
                 new mavlink_command_int_t { param1 = 3f },
-                AttemptTimeout,
+                AckedBudget, // waits for the ack, so the vehicle has recorded the command before the assert
                 TestContext.Current.CancellationToken);
         }
 
@@ -1006,8 +1014,16 @@ public class MavCommanderTests
                     target_system = otherSystem,
                     target_component = otherComponent,
                 },
-                AttemptTimeout,
+                AttemptTimeout, // this vehicle never acks, so the wait always runs out
                 TestContext.Current.CancellationToken);
+        }
+
+        // The command went out before the wait expired, but its arrival isn't ordered with that expiry:
+        // wait for the vehicle to record it rather than assuming 75ms was enough.
+        var deadline = DateTime.UtcNow + Loopback.ArrivalBudget;
+        while (vehicle.IntCommands.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
         var sent = vehicle.IntCommands.ShouldHaveSingleItem();
