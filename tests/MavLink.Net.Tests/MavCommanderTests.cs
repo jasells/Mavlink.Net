@@ -417,6 +417,73 @@ public class MavCommanderTests
         sent.param3.ShouldBe(0f);
     }
 
+    /// <summary>A command from another dialect, sent by its numeric id, goes out as that id and is acked by it.</summary>
+    [Fact]
+    public async Task SendCommandAsync_ByNumericId_SendsThatId()
+    {
+        await using var vehicle = new FakeVehicle(BasePort + 17, dropFirst: 0);
+        await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
+
+        var result = await vehicle.Commander.SendCommandAsync(
+            (ushort)42777,
+            new mavlink_command_long_t { param1 = 3 },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Result.ShouldBe(MAV_RESULT.ACCEPTED);
+        ((ushort)vehicle.LastCommand.ShouldNotBeNull().command).ShouldBe((ushort)42777);
+        result.CommandName.ShouldBe("42777", "unregistered: falls back to the number");
+    }
+
+    /// <summary>A dialect command enum converts to its id; out-of-range values are rejected before sending.</summary>
+    [Fact]
+    public async Task SendCommandAsync_ByEnum_SendsItsValue_AndRejectsOutOfRange()
+    {
+        await using var vehicle = new FakeVehicle(BasePort + 18, dropFirst: 0);
+        await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
+
+        var result = await vehicle.Commander.SendCommandAsync(
+            TestCommand.DO_TEST_THING,
+            new mavlink_command_long_t(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        ((ushort)vehicle.LastCommand.ShouldNotBeNull().command).ShouldBe((ushort)TestCommand.DO_TEST_THING);
+        result.Result.ShouldBe(MAV_RESULT.ACCEPTED);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => vehicle.Commander.SendCommandAsync(WideCommand.TooBig, new mavlink_command_long_t()));
+    }
+
+    private enum WideCommand : uint
+    {
+        TooBig = 70_000,
+    }
+
+    [Fact]
+    public void CommandOutcome_NamesCommonAndRegisteredCommands()
+    {
+        new CommandOutcome(MAV_CMD.COMPONENT_ARM_DISARM, MAV_RESULT.ACCEPTED, 1, TimeSpan.Zero)
+            .CommandName.ShouldBe("COMPONENT_ARM_DISARM");
+
+        MavlinkRegistry.RegisterCommand(new MavlinkCommandInfo(42888, "DO_NAMED_TEST", "unit_tests"), MavlinkConflictPolicy.KeepExisting);
+        var custom = new CommandOutcome((MAV_CMD)42888, null, 2, TimeSpan.FromSeconds(1));
+
+        custom.CommandName.ShouldBe("DO_NAMED_TEST");
+        custom.ToString().ShouldStartWith("DO_NAMED_TEST (no ack)");
+    }
+
+    [Fact]
+    public void MavModeFlags_DescribeAndTest()
+    {
+        var mode = MAV_MODE_FLAG.CUSTOM_MODE_ENABLED | MAV_MODE_FLAG.SAFETY_ARMED;
+
+        MavModeFlags.Describe(mode).ShouldContain("CUSTOM_MODE_ENABLED");
+        MavModeFlags.Describe(mode).ShouldContain("SAFETY_ARMED");
+        MavModeFlags.Describe(0).ShouldBe("NONE");
+        MavModeFlags.IsCustomModeEnabled(mode).ShouldBeTrue();
+        MavModeFlags.IsArmed(mode).ShouldBeTrue();
+        MavModeFlags.IsArmed(MAV_MODE_FLAG.CUSTOM_MODE_ENABLED).ShouldBeFalse();
+    }
+
     /// <summary>
     /// HEARTBEAT.custom_mode is the firmware's px4_custom_mode union: main_mode in byte 2, sub_mode
     /// in byte 3.
@@ -1008,237 +1075,5 @@ public class MavCommanderTests
         var sent = vehicle.IntCommands.ShouldHaveSingleItem();
         sent.target_system.ShouldBe(otherSystem);
         sent.target_component.ShouldBe(otherComponent);
-    }
-
-    /// <summary>
-    /// A listener, a commander, and a synthetic vehicle answering it over loopback.
-    /// </summary>
-    private sealed class FakeVehicle : IAsyncDisposable
-    {
-        private const byte VehicleSystem = 1;
-        private const byte VehicleComponent = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
-
-        private readonly UdpClient _socket;
-        private readonly CancellationTokenSource _canceller = new();
-        private readonly Task _loop;
-        private readonly int _dropFirst;
-        private readonly List<byte> _confirmations = [];
-
-        /// <summary>Every COMMAND_INT received, in order, dropped or not. Guarded by _confirmations.</summary>
-        private readonly List<mavlink_command_int_t> _intCommands = [];
-        private int _commandsReceived;
-        private mavlink_command_long_t? _lastCommand;
-
-        /// <param name="listenerPort"> The listener's port. </param>
-        /// <param name="dropFirst"> How many commands to ignore before acking. </param>
-        /// <param name="heartbeatPeriod">
-        /// Commander heartbeat interval. Null keeps the production default, which is too slow to watch
-        /// several ticks of in a unit test.
-        /// </param>
-        public FakeVehicle(int listenerPort, int dropFirst, TimeSpan? heartbeatPeriod = null)
-        {
-            _dropFirst = dropFirst;
-
-            Listener = new BroadcastListener(listenerPort);
-            Commander = new MavCommander(Listener, VehicleSystem, VehicleComponent,
-                                         heartbeatPeriod ?? GcsHeartbeat.DefaultPeriod)
-            {
-                DefaultTimeout = AttemptTimeout,
-            };
-
-            // Ephemeral port: the vehicle's identity on the wire is its source endpoint, and that is
-            // what the listener records as its Peer.
-            _socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-
-            _loop = Task.Run(() => RunAsync(new IPEndPoint(IPAddress.Loopback, listenerPort), _canceller.Token));
-        }
-
-        public BroadcastListener Listener { get; }
-
-        public MavCommander Commander { get; }
-
-        /// <summary>The command id to name in the ack. Defaults to whatever was asked for.</summary>
-        public MAV_CMD? AckAs { get; init; }
-
-        /// <summary>Answer the first command with IN_PROGRESS before the real result.</summary>
-        public bool InProgressFirst { get; init; }
-
-        public int CommandsReceived => Volatile.Read(ref _commandsReceived);
-
-        /// <summary>The most recent COMMAND_LONG received, dropped or not.</summary>
-        public mavlink_command_long_t? LastCommand
-        {
-            get
-            {
-                lock (_confirmations)
-                {
-                    return _lastCommand;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Completes once the listener has heard the vehicle and so knows where to send.
-        /// </summary>
-        /// <param name="token"> Abandons the wait. </param>
-        /// <returns> A task that completes when the handshake is done. </returns>
-        public async Task ReadyAsync(CancellationToken token)
-        {
-            // Polls Peer rather than awaiting a heartbeat through NextAsync. The vehicle stops
-            // heartbeating the moment Peer is set, so a subscription armed after that first datagram
-            // would wait for a message that is never sent again.
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-
-            while (Listener.Peer is null && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(10, token);
-            }
-
-            Listener.Peer.ShouldNotBeNull("the fake vehicle never reached the listener over loopback");
-        }
-
-        public IReadOnlyList<byte> Confirmations
-        {
-            get
-            {
-                lock (_confirmations)
-                {
-                    return [.. _confirmations];
-                }
-            }
-        }
-
-        /// <summary>Every COMMAND_INT received, in the order it arrived, dropped or not.</summary>
-        public IReadOnlyList<mavlink_command_int_t> IntCommands
-        {
-            get
-            {
-                lock (_confirmations)
-                {
-                    return [.. _intCommands];
-                }
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _canceller.CancelAsync();
-            _socket.Dispose();
-
-            try
-            {
-                await _loop.WaitAsync(TimeSpan.FromSeconds(1));
-            }
-            catch (Exception)
-            {
-                // Teardown only: the loop is cancelled and the socket is gone either way.
-            }
-
-            _canceller.Dispose();
-
-            // Commander first: it does not own the listener, and its heartbeat sends on it.
-            Commander.Dispose();
-
-            // The async path, since this method already is one. It hands the thread back while the
-            // listener joins its receive loop instead of blocking on it.
-            await Listener.DisposeAsync();
-        }
-
-        private async Task RunAsync(IPEndPoint listenerEndpoint, CancellationToken token)
-        {
-            // Speak first, so the listener learns where to send. This is the same handshake the SITL
-            // tests rely on, and it is why no address has to be configured anywhere.
-            //
-            // Repeated until it lands: loopback UDP drops, and the first datagram can race the
-            // listener's bind. Mirrors the SendUntil idiom in Loopback.
-            while (!token.IsCancellationRequested && Listener.Peer is null)
-            {
-                await _socket.SendAsync(Heartbeat(), listenerEndpoint, token);
-                await Task.Delay(20, token);
-            }
-
-            while (!token.IsCancellationRequested)
-            {
-                UdpReceiveResult received;
-
-                try
-                {
-                    received = await _socket.ReceiveAsync(token);
-                }
-                catch (Exception)
-                {
-                    return;
-                }
-
-                if (MavlinkFrameReader.TryRead(received.Buffer, IPAddress.Loopback, DateTime.UtcNow,
-                                               out var frame, out _) != MavlinkFrameStatus.Ok)
-                {
-                    continue;
-                }
-
-                // COMMAND_INT is accepted alongside COMMAND_LONG so a test can inspect what actually
-                // reached the wire on each attempt. They are recorded separately rather than being
-                // normalised into one shape: the point of the COMMAND_INT tests is that its payload
-                // survives a retry byte for byte, which a lossy common view would hide.
-                ushort commandId;
-
-                if (frame.MsgId == mavlink_command_long_t.MsgId)
-                {
-                    var longCommand = frame.Payload<mavlink_command_long_t>();
-                    commandId = (ushort)longCommand.command;
-
-                    lock (_confirmations)
-                    {
-                        _confirmations.Add(longCommand.confirmation);
-                        _lastCommand = longCommand;
-                    }
-                }
-                else if (frame.MsgId == mavlink_command_int_t.MsgId)
-                {
-                    var intCommand = frame.Payload<mavlink_command_int_t>();
-                    commandId = (ushort)intCommand.command;
-
-                    lock (_confirmations)
-                    {
-                        _intCommands.Add(intCommand);
-                    }
-                }
-                else
-                {
-                    continue;
-                }
-
-                int seen = Interlocked.Increment(ref _commandsReceived);
-
-                if (seen <= _dropFirst)
-                {
-                    continue;
-                }
-
-                var result = InProgressFirst && seen == 1
-                    ? MAV_RESULT.IN_PROGRESS
-                    : MAV_RESULT.ACCEPTED;
-
-                await _socket.SendAsync(Ack(commandId, result), received.RemoteEndPoint, token);
-
-                if (result == MAV_RESULT.IN_PROGRESS)
-                {
-                    // The real outcome follows the progress update, on the same attempt.
-                    await _socket.SendAsync(Ack(commandId, MAV_RESULT.ACCEPTED),
-                                            received.RemoteEndPoint, token);
-                }
-            }
-        }
-        private byte[] Heartbeat()
-            => Frames.Encode(new mavlink_heartbeat_t { type = MAV_TYPE.QUADROTOR }, VehicleSystem, VehicleComponent);
-
-        private byte[] Ack(ushort command, MAV_RESULT result)
-            => Frames.Encode(new mavlink_command_ack_t
-                {
-                    command = AckAs ?? (MAV_CMD)command,
-                    result = result,
-                    target_system = 255,
-                    target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
-                }, VehicleSystem, VehicleComponent);
     }
 }

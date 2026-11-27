@@ -78,9 +78,22 @@ public readonly record struct CommandOutcome(MAV_CMD Command,
     /// </remarks>
     public int LostAcks => Acknowledged ? Attempts - 1 : Attempts;
 
+    /// <summary>
+    /// Gets the command's name: from the registry when registered (so commands from any registered
+    /// dialect are named), else the common <see cref="MAV_CMD"/> member name, else the number.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Command"/> is typed <see cref="MAV_CMD"/> because that is the wire field's type; a
+    /// command from another dialect is carried as its numeric value, which has no common member name.
+    /// </remarks>
+    public string CommandName
+        => MavlinkRegistry.TryGetCommand((ushort)Command, out var info) ? info.Name
+           : Enum.IsDefined(Command) ? Command.ToString()
+           : ((ushort)Command).ToString(CultureInfo.InvariantCulture);
+
     /// <inheritdoc/>
     public override string ToString()
-        => $"{Command} {(Result?.ToString() ?? "(no ack)")} in {Attempts} "
+        => $"{CommandName} {(Result?.ToString() ?? "(no ack)")} in {Attempts} "
            + $"attempt{(Attempts == 1 ? string.Empty : "s")}, {Elapsed.TotalSeconds:0.00}s"
            + (LostAcks > 0 ? $" ({LostAcks} ack{(LostAcks == 1 ? string.Empty : "s")} lost)" : string.Empty);
 }

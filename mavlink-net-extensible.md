@@ -309,6 +309,98 @@ The task:
 - Upstream XML: MavLink.Net carries `mavlink/mavlink` as a submodule pinned to a tag, used only to build its own dialect packages. Consumers point `MavlinkDialect` at their own XML and resolve `<include>common.xml</include>` via a `MavlinkIncludePath` property that the package defaults to its bundled copy of upstream `message_definitions`.
 
 ## Phase 4 — MavLink.Net project layout
+
+**Plan and decisions (2026-11-26; these supersede the older text below where they differ):**
+- **Findings:**
+  - **Legacy controllers (`origin/master-dev`, `MavLink.Net.Extensions/`)** had few real hooks. Most autopilot behaviour was new subclass methods, and PX4's `RequestDatastream` *hid* the base one with `new`. Legacy bugs not to port:
+    - ArduPilot's `ArmSystem` ignores `arm`, so it can't disarm.
+    - PX4 `Manual = AUTO << 16` and `RTL = AUTO+LAND`.
+    - The clear-ack check compares the result field with the mission type.
+    - PX4 sends `MESSAGE_INTERVAL` (the reply message) instead of `MAV_CMD_SET_MESSAGE_INTERVAL`.
+    - `ToMissionAck` always returns ERROR.
+  - **The tag `legacy/0.3` was never created.** Create it at `942ce46` (`master-dev`) and push it.
+  - **Current core:**
+    - `MavController` is `sealed` with no protected members. `StartAsync` discards the first heartbeat's autopilot and type.
+    - There is no arm, mode, message-interval or clear API.
+    - The mission code has no seams, and no test calls it.
+    - `FakeVehicle` exists three times (the shared helper with no consumers, the nested copy in `MavCommanderTests`, and the inline one in `MavlinkControllerTests`), and none has a mission protocol.
+  - **`ardupilotmega.xml` includes five non-core dialects:** `uAvionix`, `icarous`, `loweheiser`, `cubepilot`, `csAirLink` (18 messages).
+- **Decided:**
+  - PX4 types move to the `MavLink.Net.Px4` assembly **and namespace**; ArduPilot follows the same pattern.
+  - `CommandOutcome.Command` stays `MAV_CMD`. A dialect command is carried as `(MAV_CMD)id`, and a new `CommandName` plus `ToString()` resolve the name via `MavlinkRegistry.TryGetCommand`.
+  - `MavLink.Net.ArduPilot` has **one `MavlinkDialect` item per file** (`ardupilotmega` plus its five includes, each `Emit="root"`, each in its own namespace), all registered by the library.
+  - **Scope is core hooks only.** No RC override, `LaunchAsync`, `SERIALn_PROTOCOL` MAVLink 2 negotiation or `REQUEST_DATA_STREAM` (superseded since 2015 by `SET_MESSAGE_INTERVAL`).
+  - `RC_CHANNELS_OVERRIDE` is current, not legacy, and `MANUAL_CONTROL` is the joystick alternative PX4/QGC prefer. A generic manual-control feature (both messages, a send timer, explicit release) is a post-Phase-4 item.
+- **Core changes:**
+  - `MavController` is unsealed; `MavCommander` stays sealed.
+  - New `protected virtual Task OnStartedAsync(mavlink_heartbeat_t first, CancellationToken)`, plus public `Autopilot` and `VehicleType` from the first heartbeat.
+  - `ArmAsync(bool arm, bool force = false)`: `COMPONENT_ARM_DISARM` (force = 21196), and it can disarm.
+  - `SetMessageIntervalAsync(uint msgId | <T>, rate)` via `MAV_CMD_SET_MESSAGE_INTERVAL`.
+  - `ClearMissionAsync()` via `MISSION_CLEAR_ALL`.
+  - Mission hooks: `protected virtual MissionItem TransformUploadItem(MissionItem)` and `protected virtual IReadOnlyList<MissionItem> OnMissionDownloaded(IReadOnlyList<MissionItem>)` (ArduPilot: seq 0 is home).
+  - `protected virtual string? DescribeMode(in mavlink_heartbeat_t)` behind a public `CurrentModeName`.
+  - `protected virtual void Dispose(bool)`.
+  - `SendCommandAsync` gains `ushort` and `<TCmd> where TCmd : struct, Enum` overloads; the `MAV_CMD` overloads are kept.
+  - `MissionItem.Command` keeps `MAV_CMD`, cast the same way.
+  - Generic `base_mode` helpers (`BaseModeFlags`, `IsCustomModeEnabled`) stay in core as `MavModeFlags`.
+- **`MavLink.Net.Dialects.Development`:** generated `development.xml`, `Emit="root"`.
+- **`MavLink.Net.Px4`:**
+  - `Px4Controller`, which registers `development`, with `SetModeAsync(Px4Mode)` and `DescribeMode`
+  - `Px4CustomMode`, with an extensible name table and corrected values
+  - `SendSetCustomModeAsync` as an `IMavCommander` extension, so the `nameof(MavCommander.SendSetCustomModeAsync)` test cases need rewriting
+  - `ActuatorControlTargetView`
+- **`MavLink.Net.ArduPilot`:** the six generated dialects, `ArduPilotController` with `SetModeAsync(ArduMode)` and `DescribeMode`, Copter/Plane/Rover mode tables, and the home-at-seq-0 mission handling.
+- **Tests:**
+  - `DialectConformance` (metadata + round trip) runs for every dialect.
+  - **Golden vectors:** `tools/mavgen_vectors.py` in the fork, with **4 cases per message**:
+    1. all zeros (maximal truncation)
+    2. max values (integers all-bits-set; floats a large finite value, never NaN)
+    3. seeded random, non-zero
+    4. seeded random with the trailing fields and extensions zeroed (partial truncation, old sender)
+
+    The seed is `msgid + case`, so the output is reproducible. Floats are exact in float32, 64-bit integers are strings, and **`char[N]` fields are hex bytes**. One JSON file per dialect goes in `tests/vectors/`.
+  - **The C# vector consumer can't use reflection on the `Span<T>` array properties** (ref-struct returns), so it reads and writes payload bytes at field offsets from `Marshal.OffsetOf` (public scalar fields and the private `_name` fixed buffers). Its `xmlHash` guard checks against each assembly's `MavlinkBuildInfo.XmlHashes`.
+  - **One shared `FakeVehicle`**, with:
+    - the mission microservice
+    - `PARAM_REQUEST_LIST`
+    - per-command handlers
+    - configurable autopilot, type, base_mode and custom_mode
+    - a streaming heartbeat
+    - the nested and inline copies folded in
+  - **Mission tests** (upload, download, set current, clear) and a test controller derived from `MavController`.
+- **Also:** fix the core ReadMe's `MavlinkController`/`MavlinkSocketException` naming drift, and rerun the benchmarks.
+- **Status:**
+  - **Step 1 done:** tag `legacy/0.3` → `942ce46`, pushed.
+  - **Step 2 done (core):**
+    - `MavController` is unsealed. New `Autopilot`/`VehicleType` (from the first heartbeat), `OnStartedAsync`, `ArmAsync`, `SetMessageIntervalAsync(id | <T>)`, `ClearMissionAsync`, and the mission hooks `TransformUploadItem`/`OnMissionDownloaded`.
+    - `OnStartedAsync` runs after the controller is started, outside the start try/catch, so a derived class's setup failure doesn't roll back a live commander.
+    - `SendCommandAsync` gains `ushort` and `<TCmd>` overloads. `CommandOutcome.CommandName` resolves through the registry, then the `MAV_CMD` name, then the number.
+    - `MavModeFlags` is in core (`Describe`, `IsCustomModeEnabled`, `IsArmed`); `Px4CustomMode`'s copies delegate to it until step 5.
+    - **Deviations from the plan:**
+      - `DescribeMode` is **`public virtual`** with no `CurrentModeName`, because `Listener.Latest<T>` is an observable, not a stored value. Use `HeartbeatRx.Select(h => mav.DescribeMode(h.Payload))`.
+      - Teardown uses a **`protected virtual OnDisposing()`** hook called by both `Dispose` and `DisposeAsync` while the commander and listener are alive, instead of `Dispose(bool)`.
+    - Tests: 270/270, including 4 new ones (numeric and enum command ids with range rejection, `CommandName`, `MavModeFlags`). The controller-level arm/interval/clear/hook tests come in step 3 with the shared `FakeVehicle`.
+  - **Step 3 done (test infrastructure + mission coverage):**
+    - **One shared `FakeVehicle`.** The nested copy in `MavCommanderTests` (231 lines) was a drop-in for the shared one and is deleted. The `MavlinkControllerTests` inline vehicle is kept: it is a different style, injecting heartbeats through `Loopback` to test the controller's own lifecycle, not a duplicate.
+    - **The shared vehicle gains:**
+      - a configurable heartbeat (`Autopilot`, `VehicleType`, `BaseMode`, `CustomMode`) with optional streaming (`HeartbeatInterval`)
+      - arming reflected in `BaseMode`
+      - per-command `ResultFor`
+      - `PARAM_REQUEST_LIST`
+      - the mission microservice: request-driven upload, `UseLegacyMissionRequest`, `DropMissionItems`, download, clear, set current
+      - `StartControllerAsync(create:, configure:)` for derived controllers and vehicle setup
+      - idempotent `DisposeAsync`
+    - **`MavControllerVehicleTests`** (new port band 21250, 20 tests):
+      - Autopilot/VehicleType
+      - arm and disarm, forced arm, denied arm
+      - message intervals (µs, default, stop, zero rejected before sending)
+      - pre-start guards
+      - base `DescribeMode`
+      - mission upload (also legacy requests and a resend after a dropped item), download round trip with the closing ack, empty download, clear, empty upload, set current (valid and out of range)
+      - a derived controller exercising every hook (`OnStartedAsync` after start, `TransformUploadItem`, `OnMissionDownloaded`, `DescribeMode`, `OnDisposing` exactly once)
+      - `OnStartedAsync` throwing propagates while the controller stays started
+    - **Result: 290/290**, stable across 3 consecutive full runs. **These are the first tests of the mission protocol.** The existing upload/download/set-current code passed them unchanged.
+
 | Project | Contents |
 |---|---|
 | `MavLink.Net` (core) | Protocol: frame reader/writer, `MavlinkMessageFrame`, `MavlinkMessage<T>`, CRC, registry + contracts, `MavlinkUtil`, `BroadcastListener`/socket. **Generated minimal + standard + common** (`--cs-emit all`) in `MavLink.Net.Dialects.Minimal`/`.Standard`/`.Common`, registered as the built-in baseline through the same public API. **Controllers:** `MavCommander`, `MavController` (concrete, unsealed), `Parameter*`, outcomes, `GcsHeartbeat`, mission protocol, `MissionPlan` with a registrable file-format reader table (QGC `.plan` built in), `QgcPlanFile`, Utilities. |

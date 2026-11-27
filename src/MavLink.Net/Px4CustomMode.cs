@@ -57,14 +57,7 @@ public static class Px4CustomMode
     /// </summary>
     /// <param name="baseMode"> HEARTBEAT.base_mode. </param>
     /// <returns> The flag names joined by '|', or <c>NONE</c>. </returns>
-    public static string BaseModeFlags(byte baseMode)
-    {
-        var names = Enum.GetValues<MAV_MODE_FLAG>()
-                        .Where(f => (byte)f != 0 && (baseMode & (byte)f) == (byte)f)
-                        .Select(f => f.ToString());
-
-        return baseMode == 0 ? "NONE" : string.Join("|", names);
-    }
+    public static string BaseModeFlags(byte baseMode) => MavModeFlags.Describe((MAV_MODE_FLAG)baseMode);
 
     /// <summary>
     /// Whether HEARTBEAT.base_mode says custom_mode is meaningful. Without the flag, custom_mode is
@@ -72,8 +65,7 @@ public static class Px4CustomMode
     /// </summary>
     /// <param name="baseMode"> HEARTBEAT.base_mode. </param>
     /// <returns> True if MAV_MODE_FLAG_CUSTOM_MODE_ENABLED is set. </returns>
-    public static bool IsCustomModeEnabled(byte baseMode)
-        => (baseMode & (byte)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED) != 0;
+    public static bool IsCustomModeEnabled(byte baseMode) => MavModeFlags.IsCustomModeEnabled((MAV_MODE_FLAG)baseMode);
 
     private static string NameOf(string[] names, byte value)
         => value >= 1 && value <= names.Length ? names[value - 1] : $"UNKNOWN({value})";

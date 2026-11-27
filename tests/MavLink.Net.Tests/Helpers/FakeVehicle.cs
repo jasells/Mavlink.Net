@@ -31,9 +31,22 @@ namespace UnitTests;
 /// <para>
 /// What it does as a vehicle:
 /// <list type="bullet">
-/// <item><description>Heartbeats until the GCS side has heard it, so the listener learns where to send.</description></item>
-/// <item><description>Acks COMMAND_LONG and COMMAND_INT, after optionally ignoring the first <see cref="DropFirst"/>.</description></item>
-/// <item><description>Serves a parameter table: PARAM_REQUEST_READ (by name or index) and PARAM_SET.</description></item>
+/// <item><description>
+/// Heartbeats until the GCS side has heard it, so the listener learns where to send, or keeps
+/// heartbeating every <see cref="HeartbeatInterval"/>. Reports the configurable <see cref="Autopilot"/>,
+/// <see cref="VehicleType"/>, <see cref="BaseMode"/> and <see cref="CustomMode"/>.
+/// </description></item>
+/// <item><description>
+/// Acks COMMAND_LONG and COMMAND_INT, after optionally ignoring the first <see cref="DropFirst"/>, with
+/// <see cref="CommandResult"/> or a per-command <see cref="ResultFor"/>. An accepted
+/// COMPONENT_ARM_DISARM sets or clears SAFETY_ARMED in <see cref="BaseMode"/>.
+/// </description></item>
+/// <item><description>Serves a parameter table: PARAM_REQUEST_READ (by name or index), PARAM_REQUEST_LIST and PARAM_SET.</description></item>
+/// <item><description>
+/// Runs the mission microservice for mission_type MISSION: uploads it drives by request (optionally
+/// the legacy MISSION_REQUEST, optionally dropping items to force resends), download, MISSION_CLEAR_ALL
+/// and MISSION_SET_CURRENT.
+/// </description></item>
 /// <item><description>
 /// Runs <see cref="OnAcceptedCommandLong"/> for each COMMAND_LONG it accepts, so a test can give a
 /// command a side effect (e.g. writing a parameter).
@@ -77,6 +90,14 @@ public sealed class FakeVehicle : IAsyncDisposable
     private int _commandsReceived;
     private int _paramReadsReceived;
     private int _paramSetsReceived;
+    private int _missionAcksReceived;
+    private int _disposed;
+    private int _missionClearsReceived;
+
+    // Mission state, guarded by _gate. The upload fields track one transfer in progress.
+    private readonly List<mavlink_mission_item_int_t> _mission = [];
+    private readonly List<mavlink_mission_item_int_t> _upload = [];
+    private int _uploadCount = -1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FakeVehicle"/> class that owns its own listener
@@ -116,10 +137,12 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// <param name="listenerPort"> The controller's port. </param>
     /// <param name="systemId"> The system id to announce as. </param>
     /// <param name="heard"> Heartbeating stops once this returns true. </param>
-    private FakeVehicle(int listenerPort, byte systemId, Func<bool> heard)
+    /// <param name="configure"> Applied before the vehicle first speaks, e.g. to set its autopilot type. </param>
+    private FakeVehicle(int listenerPort, byte systemId, Func<bool> heard, Action<FakeVehicle>? configure)
     {
         SystemId = systemId;
         _heard = heard;
+        configure?.Invoke(this);
 
         _socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         _loop = Task.Run(() => RunAsync(new IPEndPoint(IPAddress.Loopback, listenerPort), _canceller.Token));
@@ -136,22 +159,30 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// </param>
     /// <param name="attempts"> The controller's <see cref="MavController.Attempts"/>. </param>
     /// <param name="ackTimeout"> The controller's per-attempt <see cref="MavController.AckTimeout"/>. </param>
+    /// <param name="create">
+    /// Builds the controller, e.g. a derived one; given the port and the default settings to apply.
+    /// Null builds a plain <see cref="MavController"/>.
+    /// </param>
+    /// <param name="configure"> Configures the vehicle before it first speaks. </param>
     /// <returns> The started controller and its vehicle. Dispose the returned session. </returns>
     public static async Task<FakeVehicleSession> StartControllerAsync(int port,
                                                                       byte systemId = 7,
                                                                       int attempts = 2,
-                                                                      TimeSpan? ackTimeout = null)
+                                                                      TimeSpan? ackTimeout = null,
+                                                                      Func<int, TimeSpan, int, MavController>? create = null,
+                                                                      Action<FakeVehicle>? configure = null)
     {
-        var mav = new MavController(port)
+        var timeout = ackTimeout ?? TimeSpan.FromMilliseconds(250);
+        var mav = create?.Invoke(port, timeout, attempts) ?? new MavController(port)
         {
             SendHeartbeat = false,
-            AckTimeout = ackTimeout ?? TimeSpan.FromMilliseconds(250),
+            AckTimeout = timeout,
             Attempts = attempts,
         };
 
         // Keyed on IsStarted rather than Peer: the controller may not have armed its heartbeat wait
         // when the first datagram lands, and a vehicle that stopped beating then would never be found.
-        var vehicle = new FakeVehicle(port, systemId, () => mav.IsStarted);
+        var vehicle = new FakeVehicle(port, systemId, () => mav.IsStarted, configure);
 
         try
         {
@@ -208,6 +239,80 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// default.
     /// </summary>
     public Action<FakeVehicle, mavlink_command_long_t>? OnAcceptedCommandLong { get; set; }
+
+    /// <summary>
+    /// Gets or sets a per-command result, consulted before <see cref="CommandResult"/>. Return null to
+    /// fall back to it.
+    /// </summary>
+    public Func<ushort, MAV_RESULT?>? ResultFor { get; set; }
+
+    // ---- heartbeat ----------------------------------------------------------------------------
+
+    /// <summary>Gets or sets the autopilot the HEARTBEAT reports. Default PX4.</summary>
+    public MAV_AUTOPILOT Autopilot { get; set; } = MAV_AUTOPILOT.PX4;
+
+    /// <summary>Gets or sets the vehicle type the HEARTBEAT reports. Default fixed wing.</summary>
+    public MAV_TYPE VehicleType { get; set; } = MAV_TYPE.FIXED_WING;
+
+    /// <summary>
+    /// Gets or sets the HEARTBEAT base_mode. An accepted COMPONENT_ARM_DISARM sets or clears
+    /// SAFETY_ARMED here.
+    /// </summary>
+    public MAV_MODE_FLAG BaseMode { get; set; }
+
+    /// <summary>Gets or sets the HEARTBEAT custom_mode.</summary>
+    public uint CustomMode { get; set; }
+
+    /// <summary>
+    /// Gets or sets how often to keep heartbeating once heard. Null (default) stops once the GCS side
+    /// has heard the vehicle, which is all the command and parameter tests need.
+    /// </summary>
+    public TimeSpan? HeartbeatInterval { get; set; }
+
+    // ---- mission ------------------------------------------------------------------------------
+
+    /// <summary>Gets the vehicle's stored mission (mission_type MISSION), in seq order.</summary>
+    public IReadOnlyList<mavlink_mission_item_int_t> Mission
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _mission];
+            }
+        }
+    }
+
+    /// <summary>Replaces the stored mission, e.g. to have something to download.</summary>
+    /// <param name="items"> The items; their seq fields are renumbered by position. </param>
+    public void SetMission(IEnumerable<mavlink_mission_item_int_t> items)
+    {
+        lock (_gate)
+        {
+            _mission.Clear();
+            foreach (var item in items)
+            {
+                var copy = item;
+                copy.seq = (ushort)_mission.Count;
+                _mission.Add(copy);
+            }
+        }
+    }
+
+    /// <summary>Gets the item MISSION_SET_CURRENT last made current.</summary>
+    public ushort CurrentSeq { get; private set; }
+
+    /// <summary>Gets or sets whether upload requests use the deprecated MISSION_REQUEST instead of MISSION_REQUEST_INT.</summary>
+    public bool UseLegacyMissionRequest { get; set; }
+
+    /// <summary>Gets or sets how many MISSION_ITEM_INT frames to ignore during an upload, to force the GCS to resend.</summary>
+    public int DropMissionItems { get; set; }
+
+    /// <summary>Gets the number of MISSION_ACK frames the GCS sent (it acks the end of a download).</summary>
+    public int MissionAcksReceived => Volatile.Read(ref _missionAcksReceived);
+
+    /// <summary>Gets the number of MISSION_CLEAR_ALL received.</summary>
+    public int MissionClearsReceived => Volatile.Read(ref _missionClearsReceived);
 
     /// <summary>The vehicle's parameter table. Seeded with <see cref="QnhParameter"/> at the default.</summary>
     public ConcurrentDictionary<string, float> Parameters { get; } = new()
@@ -296,8 +401,14 @@ public sealed class FakeVehicle : IAsyncDisposable
     }
 
     /// <inheritdoc/>
+    /// <remarks>Idempotent, so a test can dispose explicitly inside an <c>await using</c>.</remarks>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _canceller.CancelAsync();
         _socket.Dispose();
 
@@ -339,6 +450,11 @@ public sealed class FakeVehicle : IAsyncDisposable
         catch (Exception)
         {
             return;
+        }
+
+        if (HeartbeatInterval is { } every)
+        {
+            _ = Task.Run(() => StreamHeartbeatsAsync(listenerEndpoint, every, token), token);
         }
 
         while (!token.IsCancellationRequested)
@@ -442,6 +558,225 @@ public sealed class FakeVehicle : IAsyncDisposable
 
                     break;
                 }
+
+            case CommonMessageId.PARAM_REQUEST_LIST:
+                {
+                    foreach (string name in OrderedNames())
+                    {
+                        await SendParameterAsync(name, replyTo, token);
+                    }
+
+                    break;
+                }
+
+            case CommonMessageId.MISSION_COUNT:
+                {
+                    var count = frame.Payload<mavlink_mission_count_t>();
+                    if (count.mission_type != MAV_MISSION_TYPE.MISSION)
+                    {
+                        break;
+                    }
+
+                    bool empty;
+                    lock (_gate)
+                    {
+                        _upload.Clear();
+                        _uploadCount = count.count;
+                        empty = count.count == 0;
+                        if (empty)
+                        {
+                            _mission.Clear();
+                            _uploadCount = -1;
+                        }
+                    }
+
+                    await (empty
+                        ? SendAsync(MissionAck(frame.SystemId, MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED), replyTo, token)
+                        : SendAsync(MissionRequest(frame.SystemId, 0), replyTo, token));
+                    break;
+                }
+
+            case CommonMessageId.MISSION_ITEM_INT:
+                {
+                    var item = frame.Payload<mavlink_mission_item_int_t>();
+                    if (item.mission_type != MAV_MISSION_TYPE.MISSION)
+                    {
+                        break;
+                    }
+
+                    byte[]? reply = null;
+                    lock (_gate)
+                    {
+                        if (_uploadCount < 0)
+                        {
+                            break;
+                        }
+
+                        if (DropMissionItems > 0)
+                        {
+                            DropMissionItems--;
+                            break;
+                        }
+
+                        if (item.seq == _upload.Count)
+                        {
+                            _upload.Add(item);
+                        }
+
+                        if (_upload.Count == _uploadCount)
+                        {
+                            _mission.Clear();
+                            _mission.AddRange(_upload);
+                            _uploadCount = -1;
+                            reply = MissionAck(frame.SystemId, MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED);
+                        }
+                        else
+                        {
+                            // A duplicate (the GCS resent) re-requests what is still missing.
+                            reply = MissionRequest(frame.SystemId, (ushort)_upload.Count);
+                        }
+                    }
+
+                    if (reply is not null)
+                    {
+                        await SendAsync(reply, replyTo, token);
+                    }
+
+                    break;
+                }
+
+            case CommonMessageId.MISSION_REQUEST_LIST:
+                {
+                    if (frame.Payload<mavlink_mission_request_list_t>().mission_type != MAV_MISSION_TYPE.MISSION)
+                    {
+                        break;
+                    }
+
+                    int count;
+                    lock (_gate)
+                    {
+                        count = _mission.Count;
+                    }
+
+                    await SendAsync(Frames.Encode(new mavlink_mission_count_t
+                    {
+                        target_system = frame.SystemId,
+                        target_component = frame.ComponentId,
+                        count = (ushort)count,
+                        mission_type = MAV_MISSION_TYPE.MISSION,
+                    }, SystemId, VehicleComponent), replyTo, token);
+                    break;
+                }
+
+            case CommonMessageId.MISSION_REQUEST_INT:
+                {
+                    var request = frame.Payload<mavlink_mission_request_int_t>();
+                    mavlink_mission_item_int_t? item = null;
+                    lock (_gate)
+                    {
+                        if (request.mission_type == MAV_MISSION_TYPE.MISSION && request.seq < _mission.Count)
+                        {
+                            item = _mission[request.seq];
+                        }
+                    }
+
+                    if (item is { } found)
+                    {
+                        found.target_system = frame.SystemId;
+                        found.target_component = frame.ComponentId;
+                        await SendAsync(Frames.Encode(found, SystemId, VehicleComponent), replyTo, token);
+                    }
+
+                    break;
+                }
+
+            case CommonMessageId.MISSION_ACK:
+                Interlocked.Increment(ref _missionAcksReceived);
+                break;
+
+            case CommonMessageId.MISSION_CLEAR_ALL:
+                {
+                    if (frame.Payload<mavlink_mission_clear_all_t>().mission_type != MAV_MISSION_TYPE.MISSION)
+                    {
+                        break;
+                    }
+
+                    Interlocked.Increment(ref _missionClearsReceived);
+                    lock (_gate)
+                    {
+                        _mission.Clear();
+                    }
+
+                    await SendAsync(MissionAck(frame.SystemId, MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED), replyTo, token);
+                    break;
+                }
+
+            case CommonMessageId.MISSION_SET_CURRENT:
+                {
+                    ushort seq = frame.Payload<mavlink_mission_set_current_t>().seq;
+                    bool valid;
+                    lock (_gate)
+                    {
+                        valid = seq < _mission.Count;
+                    }
+
+                    if (valid)
+                    {
+                        CurrentSeq = seq;
+                        await SendAsync(Frames.Encode(new mavlink_mission_current_t { seq = seq }, SystemId, VehicleComponent), replyTo, token);
+                    }
+
+                    break;
+                }
+        }
+    }
+
+    private Task SendAsync(byte[] frame, IPEndPoint to, CancellationToken token)
+        => _socket.SendAsync(frame, to, token).AsTask();
+
+    private byte[] MissionAck(byte gcsSystem, MAV_MISSION_RESULT result)
+        => Frames.Encode(new mavlink_mission_ack_t
+        {
+            target_system = gcsSystem,
+            target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
+            type = result,
+            mission_type = MAV_MISSION_TYPE.MISSION,
+        }, SystemId, VehicleComponent);
+
+    private byte[] MissionRequest(byte gcsSystem, ushort seq)
+    {
+#pragma warning disable CS0618 // the deprecated request is the point of UseLegacyMissionRequest
+        return UseLegacyMissionRequest
+            ? Frames.Encode(new mavlink_mission_request_t
+            {
+                target_system = gcsSystem,
+                target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
+                seq = seq,
+                mission_type = MAV_MISSION_TYPE.MISSION,
+            }, SystemId, VehicleComponent)
+#pragma warning restore CS0618
+            : Frames.Encode(new mavlink_mission_request_int_t
+            {
+                target_system = gcsSystem,
+                target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
+                seq = seq,
+                mission_type = MAV_MISSION_TYPE.MISSION,
+            }, SystemId, VehicleComponent);
+    }
+
+    private async Task StreamHeartbeatsAsync(IPEndPoint listenerEndpoint, TimeSpan every, CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await _socket.SendAsync(Heartbeat(), listenerEndpoint, token);
+                await Task.Delay(every, token);
+            }
+        }
+        catch (Exception)
+        {
+            // Teardown: cancelled, or the socket is gone.
         }
     }
 
@@ -460,7 +795,7 @@ public sealed class FakeVehicle : IAsyncDisposable
             await _socket.SendAsync(Ack(commandId, MAV_RESULT.IN_PROGRESS), replyTo, token);
         }
 
-        var result = CommandResult;
+        var result = ResultFor?.Invoke(commandId) ?? CommandResult;
 
         if (result == MAV_RESULT.ACCEPTED)
         {
@@ -472,6 +807,13 @@ public sealed class FakeVehicle : IAsyncDisposable
 
     private void ApplyLong(mavlink_command_long_t command)
     {
+        if (command.command == MAV_CMD.COMPONENT_ARM_DISARM)
+        {
+            BaseMode = command.param1 >= 0.5f
+                ? BaseMode | MAV_MODE_FLAG.SAFETY_ARMED
+                : BaseMode & ~MAV_MODE_FLAG.SAFETY_ARMED;
+        }
+
         OnAcceptedCommandLong?.Invoke(this, command);
     }
 
@@ -498,8 +840,10 @@ public sealed class FakeVehicle : IAsyncDisposable
     private byte[] Heartbeat()
         => Frames.Encode(new mavlink_heartbeat_t
             {
-                type = MAV_TYPE.FIXED_WING,
-                autopilot = MAV_AUTOPILOT.PX4,
+                type = VehicleType,
+                autopilot = Autopilot,
+                base_mode = BaseMode,
+                custom_mode = CustomMode,
                 system_status = MAV_STATE.STANDBY,
                 mavlink_version = 3,
             }, SystemId, VehicleComponent);

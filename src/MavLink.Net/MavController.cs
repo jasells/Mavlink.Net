@@ -30,6 +30,12 @@ public interface IMavController
     Task<bool> StartAsync(CancellationToken cancellationToken = default);
     bool TryGetParameter(string name, [MaybeNullWhen(false)] out Parameter value);
     Task<MissionOutcome> UploadMissionAsync(IReadOnlyList<MissionItem> items, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<MAV_MISSION_RESULT?> ClearMissionAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    MAV_AUTOPILOT? Autopilot { get; }
+    MAV_TYPE? VehicleType { get; }
+    string DescribeMode(in mavlink_heartbeat_t heartbeat);
+    Task<CommandOutcome> ArmAsync(bool arm, bool force = false, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<CommandOutcome> SetMessageIntervalAsync(uint messageId, TimeSpan? interval, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -64,7 +70,7 @@ public interface IMavController
 /// command/ack correlator.
 /// </para>
 /// </remarks>
-public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavController
+public partial class MavController : IDisposable, IAsyncDisposable, IMavController
 {
     /// <summary>Sentinel for <see cref="_targetSystem"/> meaning no vehicle has been discovered.</summary>
     private const int NoTargetSystem = -1;
@@ -230,6 +236,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
                     : $"{nameof(StartAsync)} is already in progress.");
         }
 
+        mavlink_heartbeat_t heartbeat;
 
         try
         {
@@ -247,6 +254,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             }
 
             byte target = first.Value.SystemId;
+            heartbeat = first.Value.Payload;
 
             var commander = new MavCommander(
                 Listener,
@@ -267,13 +275,12 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             var cacheFeed = parameters.Subscribe(CacheParameter);
 
             // All published before the state flips, so anything that sees IsStarted sees them set.
+            _firstHeartbeat = heartbeat;
             Volatile.Write(ref _targetSystem, target);
             Volatile.Write(ref _commander, commander);
             Volatile.Write(ref _parameters, parameters);
             Volatile.Write(ref _parameterCacheFeed, cacheFeed);
             Volatile.Write(ref _state, Started);
-
-            return true;
         }
         catch
         {
@@ -283,6 +290,12 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             Volatile.Write(ref _state, NotStarted);
             throw;
         }
+
+        // Outside the try: the controller is started by now, and a derived class's setup failing must
+        // not roll that back -- the commander is already live. Its exception reaches the caller.
+        await OnStartedAsync(heartbeat, cancellationToken).ConfigureAwait(false);
+
+        return true;
     }
     #endregion
 
@@ -981,6 +994,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             return;
         }
 
+        OnDisposing();
         StopParameters();
         StopCommander();
         Listener.Dispose();
@@ -1003,6 +1017,7 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
             return;
         }
 
+        OnDisposing();
         StopParameters();
         StopCommander();
         await Listener.DisposeAsync().ConfigureAwait(false);
@@ -1056,6 +1071,9 @@ public sealed partial class MavController : IDisposable, IAsyncDisposable, IMavC
 
     /// <summary>Backs <see cref="Commander"/>.</summary>
     private MavCommander? _commander;
+
+    /// <summary>The HEARTBEAT that <see cref="StartAsync"/> discovered the vehicle by. Written once, before the state flips.</summary>
+    private mavlink_heartbeat_t _firstHeartbeat;
 
     /// <summary>The vehicle's PARAM_VALUE stream, built by <see cref="StartAsync"/>.</summary>
     private IObservable<Parameter>? _parameters;

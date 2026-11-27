@@ -14,6 +14,10 @@ public interface IMavCommander
     Task<MessageRequestOutcome<T>> RequestMessageAsync<T>(TimeSpan? timeout = null, CancellationToken cancellationToken = default) where T : struct, IMavlinkMessage<T>;
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendCommandAsync(MAV_CMD cmdId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<CommandOutcome> SendCommandAsync(ushort commandId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<CommandOutcome> SendCommandAsync(ushort commandId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default) where TCmd : struct, Enum;
+    Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default) where TCmd : struct, Enum;
     Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode, byte subMode = 0, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
 }
 
@@ -277,6 +281,80 @@ public sealed class MavCommander : IDisposable, IMavCommander
         // to live -- see the remarks. The payload the caller gave is what goes on the wire, each time.
         return await SendWithRetriesAsync(cmdId, _ => command, perAttempt, cancellationToken)
                         .ConfigureAwait(false);
+    }
+
+    /// <summary>Sends a COMMAND_LONG by numeric id, e.g. a command from a dialect other than common.</summary>
+    /// <remarks>
+    /// As <see cref="SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
+    /// The id travels as <see cref="MAV_CMD"/> because that is the type of the wire field; every
+    /// <see cref="ushort"/> is a valid value of it. <see cref="CommandOutcome.CommandName"/> names it
+    /// from the registry.
+    /// </remarks>
+    /// <param name="commandId"> The MAV_CMD value. </param>
+    /// <param name="command"> The command parameters. </param>
+    /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait early. </param>
+    /// <returns> What the vehicle answered and what it cost. </returns>
+    public Task<CommandOutcome> SendCommandAsync(ushort commandId,
+                                                 mavlink_command_long_t command,
+                                                 TimeSpan? timeout = null,
+                                                 CancellationToken cancellationToken = default)
+        => SendCommandAsync((MAV_CMD)commandId, command, timeout, cancellationToken);
+
+    /// <summary>Sends a COMMAND_INT by numeric id. Only for idempotent commands; see the <see cref="MAV_CMD"/> overload.</summary>
+    /// <param name="commandId"> The MAV_CMD value. </param>
+    /// <param name="command"> The command parameters. </param>
+    /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait early. </param>
+    /// <returns> What the vehicle answered and what it cost. </returns>
+    public Task<CommandOutcome> SendCommandAsync(ushort commandId,
+                                                 mavlink_command_int_t command,
+                                                 TimeSpan? timeout = null,
+                                                 CancellationToken cancellationToken = default)
+        => SendCommandAsync((MAV_CMD)commandId, command, timeout, cancellationToken);
+
+    /// <summary>
+    /// Sends a COMMAND_LONG for a command from any dialect's command enum, e.g. a generated
+    /// <c>MAV_CMD</c> in another namespace.
+    /// </summary>
+    /// <typeparam name="TCmd"> The command enum. Its values must fit in 16 bits. </typeparam>
+    /// <param name="commandId"> The command. </param>
+    /// <param name="command"> The command parameters. </param>
+    /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait early. </param>
+    /// <returns> What the vehicle answered and what it cost. </returns>
+    /// <exception cref="ArgumentOutOfRangeException"> The value does not fit a 16-bit MAV_CMD id. </exception>
+    public Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId,
+                                                       mavlink_command_long_t command,
+                                                       TimeSpan? timeout = null,
+                                                       CancellationToken cancellationToken = default)
+        where TCmd : struct, Enum
+        => SendCommandAsync(CommandIdOf(commandId), command, timeout, cancellationToken);
+
+    /// <summary>Sends a COMMAND_INT for a command from any dialect's command enum. Only for idempotent commands.</summary>
+    /// <typeparam name="TCmd"> The command enum. Its values must fit in 16 bits. </typeparam>
+    /// <param name="commandId"> The command. </param>
+    /// <param name="command"> The command parameters. </param>
+    /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait early. </param>
+    /// <returns> What the vehicle answered and what it cost. </returns>
+    /// <exception cref="ArgumentOutOfRangeException"> The value does not fit a 16-bit MAV_CMD id. </exception>
+    public Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId,
+                                                       mavlink_command_int_t command,
+                                                       TimeSpan? timeout = null,
+                                                       CancellationToken cancellationToken = default)
+        where TCmd : struct, Enum
+        => SendCommandAsync(CommandIdOf(commandId), command, timeout, cancellationToken);
+
+    private static ushort CommandIdOf<TCmd>(TCmd commandId)
+        where TCmd : struct, Enum
+    {
+        // Via decimal, so a negative value of a signed enum is rejected rather than wrapped.
+        decimal raw = Convert.ToDecimal(commandId, CultureInfo.InvariantCulture);
+
+        return raw is < 0 or > ushort.MaxValue
+            ? throw new ArgumentOutOfRangeException(nameof(commandId), commandId, "A MAV_CMD id is 16 bits.")
+            : (ushort)raw;
     }
 
     /// <summary>

@@ -31,6 +31,7 @@ public interface IMavControllerMission
     Task<bool> StartAsync(CancellationToken cancellationToken = default);
     bool TryGetParameter(string name, [MaybeNullWhen(false)] out Parameter value);
     Task<MissionOutcome> UploadMissionAsync(IReadOnlyList<MissionItem> items, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    Task<MAV_MISSION_RESULT?> ClearMissionAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -56,7 +57,7 @@ public interface IMavControllerMission
 ///      &lt;- MISSION_ACK(result)     vehicle
 /// </code>
 /// </remarks>
-public sealed partial class MavController : IMavControllerMission
+public partial class MavController : IMavControllerMission
 {
     #region upload
 
@@ -167,7 +168,7 @@ public sealed partial class MavController : IMavControllerMission
                 return Outcome(MAV_MISSION_RESULT.MAV_MISSION_INVALID_SEQUENCE);
             }
 
-            var wire = items[seq].ToWire(target, TargetComponent);
+            var wire = TransformUploadItem(items[seq], (ushort)seq).ToWire(target, TargetComponent);
             wire.seq = (ushort)seq;
             sendLast = () => Listener.Send(in wire);
         }
@@ -334,8 +335,77 @@ public sealed partial class MavController : IMavControllerMission
 
         SendMissionAck(target, MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED);
 
-        return items;
+        return OnMissionDownloaded(items);
     }
+    #endregion
+
+    #region clear
+
+    /// <summary>
+    /// Removes the vehicle's mission (MISSION_CLEAR_ALL) and waits for its MISSION_ACK.
+    /// </summary>
+    /// <remarks>
+    /// The explicit form of clearing. Uploading an empty list does the same through MISSION_COUNT(0);
+    /// this is the message the protocol defines for it, and the one ArduPilot documents.
+    /// </remarks>
+    /// <param name="timeout"> Per-attempt budget. Defaults to <see cref="AckTimeout"/>. </param>
+    /// <param name="cancellationToken"> Abandons the wait. </param>
+    /// <returns> The MISSION_ACK result, or null if no ack arrived. </returns>
+    /// <exception cref="InvalidOperationException"> <see cref="StartAsync"/> has not succeeded. </exception>
+    /// <exception cref="ObjectDisposedException"> This controller has been disposed. </exception>
+    public async Task<MAV_MISSION_RESULT?> ClearMissionAsync(TimeSpan? timeout = null,
+                                                             CancellationToken cancellationToken = default)
+    {
+        RequireStarted();
+
+        var perAttempt = timeout ?? AckTimeout;
+        TimeoutGuard.Validate(perAttempt, nameof(timeout));
+
+        byte target = TargetSystem!.Value;
+        byte me = Listener.SystemId;
+
+        var clear = new mavlink_mission_clear_all_t
+        {
+            target_system = target,
+            target_component = TargetComponent,
+            mission_type = MAV_MISSION_TYPE.MISSION,
+        };
+
+        // Matched on mission_type, not on the result field -- the legacy controller compared the
+        // result with the mission type and so only ever matched by accident.
+        var acks = Listener.FilterByType<mavlink_mission_ack_t>(target, componentId: null)
+            .Where(m => m.Payload.mission_type == MAV_MISSION_TYPE.MISSION && m.Payload.target_system == me)
+            .Select(m => m.Payload.type);
+
+        var (received, result, _) = await RequestReplyAsync(acks, () => Listener.Send(in clear), perAttempt, cancellationToken)
+            .ConfigureAwait(false);
+
+        return received ? result : null;
+    }
+    #endregion
+
+    #region extension points
+
+    /// <summary>
+    /// Adjusts an item just before it is uploaded. The base returns it unchanged.
+    /// </summary>
+    /// <remarks>
+    /// For autopilot conventions the caller should not have to know, e.g. ArduPilot treating seq 0 as
+    /// the home position. Called once per request, so it may be called more than once for an item
+    /// the vehicle asks for twice; keep it a pure function of its arguments.
+    /// </remarks>
+    /// <param name="item"> The caller's item. </param>
+    /// <param name="seq"> Its position in the upload, which is the seq sent. </param>
+    /// <returns> The item to send. </returns>
+    protected virtual MissionItem TransformUploadItem(MissionItem item, ushort seq) => item;
+
+    /// <summary>
+    /// Adjusts a complete downloaded mission before it is returned. The base returns it unchanged.
+    /// </summary>
+    /// <remarks>The download counterpart of <see cref="TransformUploadItem"/>.</remarks>
+    /// <param name="items"> The items as the vehicle sent them, in seq order. </param>
+    /// <returns> The mission to return. </returns>
+    protected virtual IReadOnlyList<MissionItem> OnMissionDownloaded(IReadOnlyList<MissionItem> items) => items;
     #endregion
 
     #region helpers
