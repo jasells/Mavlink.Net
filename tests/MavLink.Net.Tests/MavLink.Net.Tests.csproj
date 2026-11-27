@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MavLink.Net\MavLink.Net.csproj" />
+    <ProjectReference Include="..\MavLink.Net.TestKit\MavLink.Net.TestKit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

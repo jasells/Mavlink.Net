@@ -1,6 +1,6 @@
 using MavLink.Net;
 
-namespace UnitTests;
+namespace MavLink.Net.TestKit;
 
 /// <summary>
 /// Builds whole MAVLink 2 frames for tests that send them over a socket or feed them to the reader.
@@ -10,7 +10,7 @@ namespace UnitTests;
 /// encoded with pymavlink's generated <c>MavlinkParse</c> as an independent cross-check; split-layout
 /// generation no longer emits it, and the golden vectors (Phase 4) take over that role.
 /// </remarks>
-internal static class Frames
+public static class Frames
 {
     /// <summary>
     /// Encodes one frame.
@@ -21,7 +21,7 @@ internal static class Frames
     /// <param name="compId"> Sending component id. </param>
     /// <param name="sequence"> Frame sequence number. </param>
     /// <returns> The frame bytes. </returns>
-    internal static byte[] Encode<T>(in T payload, byte sysId, byte compId, int sequence = 0)
+    public static byte[] Encode<T>(in T payload, byte sysId, byte compId, int sequence = 0)
         where T : struct
     {
         Span<byte> frame = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];

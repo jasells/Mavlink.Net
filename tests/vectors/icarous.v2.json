@@ -1,0 +1,172 @@
+{
+ "dialect": "icarous",
+ "wire": 2,
+ "generator": "pymavlink mavgen_vectors.py",
+ "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "xmlFile": "icarous.xml",
+ "xmlHash": "e40ec11a6d76b48eb815c101c96b1849c76a8ba5302a01d39f1941ff9c501bbb",
+ "cases": [
+  "zeros",
+  "max",
+  "random",
+  "trailing"
+ ],
+ "vectors": [
+  {
+   "name": "ICAROUS_HEARTBEAT",
+   "id": 42000,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "status": 0
+   },
+   "frame": "fd01000000010110a40000408f"
+  },
+  {
+   "name": "ICAROUS_HEARTBEAT",
+   "id": 42000,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "status": 255
+   },
+   "frame": "fd01000001010110a400ff3ff1"
+  },
+  {
+   "name": "ICAROUS_HEARTBEAT",
+   "id": 42000,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "status": 80
+   },
+   "frame": "fd01000002010110a40050d857"
+  },
+  {
+   "name": "ICAROUS_HEARTBEAT",
+   "id": 42000,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "status": 38
+   },
+   "frame": "fd01000003010110a400267372"
+  },
+  {
+   "name": "ICAROUS_KINEMATIC_BANDS",
+   "id": 42001,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "numBands": 0,
+    "type1": 0,
+    "min1": 0.0,
+    "max1": 0.0,
+    "type2": 0,
+    "min2": 0.0,
+    "max2": 0.0,
+    "type3": 0,
+    "min3": 0.0,
+    "max3": 0.0,
+    "type4": 0,
+    "min4": 0.0,
+    "max4": 0.0,
+    "type5": 0,
+    "min5": 0.0,
+    "max5": 0.0
+   },
+   "frame": "fd01000000010111a40000684e"
+  },
+  {
+   "name": "ICAROUS_KINEMATIC_BANDS",
+   "id": 42001,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "numBands": -1,
+    "type1": 255,
+    "min1": 3.4028234663852886e+38,
+    "max1": 3.4028234663852886e+38,
+    "type2": 255,
+    "min2": 3.4028234663852886e+38,
+    "max2": 3.4028234663852886e+38,
+    "type3": 255,
+    "min3": 3.4028234663852886e+38,
+    "max3": 3.4028234663852886e+38,
+    "type4": 255,
+    "min4": 3.4028234663852886e+38,
+    "max4": 3.4028234663852886e+38,
+    "type5": 255,
+    "min5": 3.4028234663852886e+38,
+    "max5": 3.4028234663852886e+38
+   },
+   "frame": "fd2e000001010111a400ffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffff7f7fffffffffffff2be9"
+  },
+  {
+   "name": "ICAROUS_KINEMATIC_BANDS",
+   "id": 42001,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "numBands": -35,
+    "type1": 113,
+    "min1": 318.5,
+    "max1": -864.5,
+    "type2": 182,
+    "min2": 210.5,
+    "max2": 829.5,
+    "type3": 77,
+    "min3": -87.5,
+    "max3": 90.5,
+    "type4": 201,
+    "min4": -585.5,
+    "max4": -461.5,
+    "type5": 229,
+    "min5": -102.5,
+    "max5": 131.5
+   },
+   "frame": "fd2e000002010111a40000409f43002058c40080524300604f440000afc20000b542006012c400c0e6c30000cdc200800343dd71b64dc9e5fcd2"
+  },
+  {
+   "name": "ICAROUS_KINEMATIC_BANDS",
+   "id": 42001,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "numBands": 0,
+    "type1": 0,
+    "min1": -941.5,
+    "max1": 596.5,
+    "type2": 0,
+    "min2": -996.5,
+    "max2": 499.5,
+    "type3": 0,
+    "min3": -123.5,
+    "max3": -107.5,
+    "type4": 0,
+    "min4": -322.5,
+    "max4": 581.5,
+    "type5": 0,
+    "min5": 0.0,
+    "max5": 0.0
+   },
+   "frame": "fd20000003010111a40000606bc400201544002079c400c0f9430000f7c20000d7c20040a1c300601144c875"
+  }
+ ]
+}

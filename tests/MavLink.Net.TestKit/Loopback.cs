@@ -2,7 +2,7 @@ using MavLink.Net;
 using System.Net;
 using System.Net.Sockets;
 
-namespace UnitTests;
+namespace MavLink.Net.TestKit;
 
 /// <summary>
 /// A synthetic MAVLink sender over loopback, shared by the <c>BroadcastListener</c> test classes.
@@ -21,11 +21,11 @@ namespace UnitTests;
 /// intermittently missing message, never as a <see cref="SocketException"/>.
 /// </para>
 /// </remarks>
-internal static class Loopback
+public static class Loopback
 {
     /// <summary>How long to keep trying before giving up on a message that should arrive.</summary>
     /// <remarks>A ceiling, not a cost: every use of it exits as soon as the message lands.</remarks>
-    internal static readonly TimeSpan ArrivalBudget = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ArrivalBudget = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Long enough that a message would have arrived had one been coming.
@@ -34,12 +34,12 @@ internal static class Loopback
     /// Delivery here is loopback and sub-millisecond, so this is already a ~100x margin. It is only
     /// used to prove an absence, which is the one thing that cannot be done with a signal.
     /// </remarks>
-    internal static readonly TimeSpan NegativeWait = TimeSpan.FromMilliseconds(100);
+    public static readonly TimeSpan NegativeWait = TimeSpan.FromMilliseconds(100);
 
-    internal static byte[] AttitudeFrom(float roll, byte sysId, byte compId)
+    public static byte[] AttitudeFrom(float roll, byte sysId, byte compId)
         => Frames.Encode(new mavlink_attitude_t { roll = roll }, sysId, compId, 7);
 
-    internal static void Send(int port, float roll)
+    public static void Send(int port, float roll)
         => SendFrom(port, roll, sysId: 1, compId: 1);
 
     /// <summary>
@@ -63,7 +63,7 @@ internal static class Loopback
     /// <param name="payload"> The payload. </param>
     /// <param name="sysId"> Sending system id. </param>
     /// <param name="compId"> Sending component id. </param>
-    internal static void SendMessage<T>(int port, in T payload, byte sysId = 1, byte compId = 1)
+    public static void SendMessage<T>(int port, in T payload, byte sysId = 1, byte compId = 1)
         where T : struct
     {
         Span<byte> frame = stackalloc byte[MavlinkFrameWriter.MaxFrameLength];
@@ -83,13 +83,13 @@ internal static class Loopback
     /// </summary>
     /// <param name="port"> The listener's port. </param>
     /// <param name="datagram"> The bytes to send, as they are. </param>
-    internal static void SendRaw(int port, byte[] datagram)
+    public static void SendRaw(int port, byte[] datagram)
     {
         using var sender = new UdpClient();
         sender.Send(datagram, datagram.Length, new IPEndPoint(IPAddress.Loopback, port));
     }
 
-    internal static void SendFrom(int port, float roll, byte sysId, byte compId)
+    public static void SendFrom(int port, float roll, byte sysId, byte compId)
     {
         using var sender = new UdpClient();
         byte[] frame = AttitudeFrom(roll, sysId, compId);
@@ -113,7 +113,7 @@ internal static class Loopback
     /// <param name="compId"> Sending component id. </param>
     /// <returns> A task that completes once the message has been seen. </returns>
     /// <exception cref="TimeoutException"> Nothing arrived within <see cref="ArrivalBudget"/>. </exception>
-    internal static async Task SendOnceAndWait(int port,
+    public static async Task SendOnceAndWait(int port,
                                                float roll,
                                                TaskCompletionSource arrived,
                                                byte sysId = 1,
@@ -138,7 +138,7 @@ internal static class Loopback
     /// <param name="sysId"> Sending system id. </param>
     /// <param name="compId"> Sending component id. </param>
     /// <returns> A task that completes when the predicate does, or the budget expires. </returns>
-    internal static async Task SendUntil(int port,
+    public static async Task SendUntil(int port,
                                          float roll,
                                          Func<bool> complete,
                                          byte sysId = 1,

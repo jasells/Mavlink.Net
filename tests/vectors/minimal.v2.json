@@ -1,0 +1,84 @@
+{
+ "dialect": "minimal",
+ "wire": 2,
+ "generator": "pymavlink mavgen_vectors.py",
+ "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "xmlFile": "minimal.xml",
+ "xmlHash": "7b1e79a1cadedb618042a3f78c09a76ef1f7440df71fa179e647001eeab7475b",
+ "cases": [
+  "zeros",
+  "max",
+  "random",
+  "trailing"
+ ],
+ "vectors": [
+  {
+   "name": "HEARTBEAT",
+   "id": 0,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "type": 0,
+    "autopilot": 0,
+    "base_mode": 0,
+    "custom_mode": 0,
+    "system_status": 0,
+    "mavlink_version": 0
+   },
+   "frame": "fd01000000010100000000d52c"
+  },
+  {
+   "name": "HEARTBEAT",
+   "id": 0,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "type": 255,
+    "autopilot": 255,
+    "base_mode": 255,
+    "custom_mode": 4294967295,
+    "system_status": 255,
+    "mavlink_version": 255
+   },
+   "frame": "fd090000010101000000ffffffffffffffffff5311"
+  },
+  {
+   "name": "HEARTBEAT",
+   "id": 0,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "type": 43,
+    "autopilot": 184,
+    "base_mode": 86,
+    "custom_mode": 242886303,
+    "system_status": 157,
+    "mavlink_version": 128
+   },
+   "frame": "fd0900000201010000009f267a0e2bb8569d809af1"
+  },
+  {
+   "name": "HEARTBEAT",
+   "id": 0,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "type": 189,
+    "autopilot": 242,
+    "base_mode": 0,
+    "custom_mode": 2337446730,
+    "system_status": 0,
+    "mavlink_version": 0
+   },
+   "frame": "fd0600000301010000004a9b528bbdf2d550"
+  }
+ ]
+}

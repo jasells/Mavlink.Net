@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Shared by the test projects: the loopback FakeVehicle and frame helpers, DialectConformance (structural
+    checks and a round trip for every message of any IMavlinkDialect), and the golden-vector checks against
+    tests/vectors. A library, not a test project: under xunit v3 a test project is an executable, and test
+    projects can't reference each other. Designed so a dialect package outside this repo (e.g. a
+    custom-firmware dialect) can run the same conformance and vector checks on its own dialect.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <RootNamespace>MavLink.Net.TestKit</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- TestContext (cancellation) for the helpers: the library-only part of xunit, same version as the
+         test projects' xunit.v3. -->
+    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.2" />
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MavLink.Net\MavLink.Net.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+    <Using Include="System.Net" />
+    <Using Include="System.Net.Sockets" />
+    <Using Include="System.Reactive.Linq" />
+    <Using Include="System.Collections.Concurrent" />
+    <Using Include="MavLink.Net" />
+    <Using Include="MavLink.Net.Dialects.Minimal" />
+    <Using Include="MavLink.Net.Dialects.Standard" />
+    <Using Include="MavLink.Net.Dialects.Common" />
+  </ItemGroup>
+
+</Project>

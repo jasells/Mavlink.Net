@@ -459,6 +459,30 @@ The task:
       - `ArduPilotDialectTests`: per-dialect message counts and namespaces; all six register over the built-ins with no conflicts/aliases; no copy of core generated; every struct unmanaged with `SizeOf == PayloadLength` (the test that found the bug); command enum has only ardupilotmega entries; a message round-trips
       - `ArduPilotControllerTests` (band 21350): ctor registration; DO_SET_MODE encoding; firmware inference; DescribeMode from a streamed heartbeat and per firmware; FirmwareOf theory; unknown-mode naming; mission helpers; upload/download round trip with the home slot
     - **Result:** core 280, PX4 42, ArduPilot 30, CodeGen 22, all passing, built with Python unavailable.
+  - **Step 7 done (conformance, golden vectors, shared test kit):**
+    - **`tests/MavLink.Net.TestKit`** (class library, not a test project) replaces the linked files. It holds `FakeVehicle`, `Frames` and `Loopback` (moved; namespace `MavLink.Net.TestKit`, now public), plus:
+      - `PayloadLayout`: field offsets by reflection (public scalars, private `_name` fixed buffers via `FixedBufferAttribute`), because `Span` properties can't be reflected
+      - `DialectConformance`
+      - `GoldenVectors`
+
+      All three test projects reference it. Core grants `InternalsVisibleTo` to `MavLink.Net.TestKit` instead of to each autopilot test project.
+    - **`DialectConformance.Check(IMavlinkDialect)`** lists every failure, for any dialect:
+      - metadata: dialect name, namespace, lengths, and the struct's static `IMavlinkMessage` members equal to the registration
+      - layout: unmanaged, `SizeOf == PayloadLength`, contiguous fields, base fields in MAVLink 2 wire order (largest element first), a field at the extensions boundary
+      - a writer → reader round trip, full and with the trailing half zero (truncation)
+      - command dialects, and no duplicate command ids
+
+      It proves internal consistency. Cross-implementation agreement is the vectors' job. The XML-derived CRC_EXTRA recomputation the plan sketched is unnecessary: the vectors check CRC_EXTRA against pymavlink's own computation.
+    - **`tools/mavgen_vectors.py` (fork, uncommitted):**
+      - runs pymavlink's **Python** generator on the same XML in a temp dir and imports the module from the file (self-contained, with its own CRC)
+      - 4 cases per message, as agreed: `zeros`, `max` (integers all bits set, floats `float32.MaxValue`, char `0xFF`), `random`, `trailing` (random with the trailing half of base fields and all extensions zero)
+      - seeded by `msgid*4+case`, so it is **deterministic** (regenerating gives identical files; verified)
+      - JSON: 64-bit integers as strings, `char[N]` as hex, float32-exact values
+      - the header carries the XML hash with the same definition as CodeGen's `XmlHashes`, verified equal for `minimal.xml`
+    - **`tools/Generate-Vectors.ps1`** writes `tests/vectors/<dialect>.v2.json` for all 10 dialects: **1,364 vectors, 824 KB**, committed (`tests/vectors/README.md`).
+    - **`GoldenVectors`** loads a file. For each vector it decodes the frame (header plus fields compared by offset), then re-encodes the vector's fields and compares the frame byte for byte. `CheckXmlHash` compares the file's hash with the dialect assembly's `MavlinkBuildInfo.XmlHashes`.
+    - **`GoldenVectorTests`** in each project: core (minimal/standard/common), PX4 (development), ArduPilot (6) each run conformance, vectors (with count = 4 × messages) and the XML hash. Core adds tamper tests proving the checks catch a corrupted frame, a changed field (both decode and encode), and stale vectors.
+    - **Result: every one of the 1,364 vectors matched pymavlink in both directions on the first run**, and all 10 dialects conform. Core 292, PX4 45, ArduPilot 48, CodeGen 22. The vector headers say `pymavlink … (with uncommitted changes)` until the fork is committed; regenerating afterwards changes only that header field.
 
 | Project | Contents |
 |---|---|

@@ -1,0 +1,528 @@
+{
+ "dialect": "uAvionix",
+ "wire": 2,
+ "generator": "pymavlink mavgen_vectors.py",
+ "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "xmlFile": "uAvionix.xml",
+ "xmlHash": "bd9adf101205744270be9b5fc7205d1c73e365a619435fffc2623958069da516",
+ "cases": [
+  "zeros",
+  "max",
+  "random",
+  "trailing"
+ ],
+ "vectors": [
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG",
+   "id": 10001,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "ICAO": 0,
+    "callsign": "000000000000000000",
+    "emitterType": 0,
+    "aircraftSize": 0,
+    "gpsOffsetLat": 0,
+    "gpsOffsetLon": 0,
+    "stallSpeed": 0,
+    "rfSelect": 0
+   },
+   "frame": "fd01000000010111270000369e"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG",
+   "id": 10001,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "ICAO": 4294967295,
+    "callsign": "ffffffffffffffffff",
+    "emitterType": 255,
+    "aircraftSize": 255,
+    "gpsOffsetLat": 255,
+    "gpsOffsetLon": 255,
+    "stallSpeed": 65535,
+    "rfSelect": 255
+   },
+   "frame": "fd140000010101112700ffffffffffffffffffffffffffffffffffffffff72ad"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG",
+   "id": 10001,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "ICAO": 3448647371,
+    "callsign": "52c4c92b0bbea5c307",
+    "emitterType": 24,
+    "aircraftSize": 35,
+    "gpsOffsetLat": 104,
+    "gpsOffsetLon": 63,
+    "stallSpeed": 6334,
+    "rfSelect": 157
+   },
+   "frame": "fd140000020101112700cb2e8ecdbe1852c4c92b0bbea5c3071823683f9d8c98"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG",
+   "id": 10001,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "ICAO": 225885596,
+    "callsign": "3942cdf4a2a4ed5962",
+    "emitterType": 61,
+    "aircraftSize": 0,
+    "gpsOffsetLat": 0,
+    "gpsOffsetLon": 0,
+    "stallSpeed": 19273,
+    "rfSelect": 0
+   },
+   "frame": "fd1000000301011127009cbd760d494b3942cdf4a2a4ed59623dc858"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_DYNAMIC",
+   "id": 10002,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "utcTime": 0,
+    "gpsLat": 0,
+    "gpsLon": 0,
+    "gpsAlt": 0,
+    "gpsFix": 0,
+    "numSats": 0,
+    "baroAltMSL": 0,
+    "accuracyHor": 0,
+    "accuracyVert": 0,
+    "accuracyVel": 0,
+    "velVert": 0,
+    "velNS": 0,
+    "VelEW": 0,
+    "emergencyStatus": 0,
+    "state": 0,
+    "squawk": 0
+   },
+   "frame": "fd010000000101122700002f5e"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_DYNAMIC",
+   "id": 10002,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "utcTime": 4294967295,
+    "gpsLat": -1,
+    "gpsLon": -1,
+    "gpsAlt": -1,
+    "gpsFix": 255,
+    "numSats": 255,
+    "baroAltMSL": -1,
+    "accuracyHor": 4294967295,
+    "accuracyVert": 65535,
+    "accuracyVel": 65535,
+    "velVert": -1,
+    "velNS": -1,
+    "VelEW": -1,
+    "emergencyStatus": 255,
+    "state": 65535,
+    "squawk": 65535
+   },
+   "frame": "fd290000010101122700ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff4a60"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_DYNAMIC",
+   "id": 10002,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "utcTime": 204423193,
+    "gpsLat": -635592233,
+    "gpsLon": 1440128047,
+    "gpsAlt": -839446316,
+    "gpsFix": 184,
+    "numSats": 140,
+    "baroAltMSL": -784699746,
+    "accuracyHor": 2340417511,
+    "accuracyVert": 34567,
+    "accuracyVel": 5842,
+    "velVert": -30739,
+    "velNS": 23650,
+    "VelEW": -28719,
+    "emergencyStatus": 240,
+    "state": 33812,
+    "squawk": 57645
+   },
+   "frame": "fd29000002010112270019402f0cd7a11dda2f9cd655d410f7cd9e6e3ad1e7ef7f8b0787d216ed87625cd18f14842de1b88cf04c34"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_DYNAMIC",
+   "id": 10002,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "utcTime": 2803356053,
+    "gpsLat": 663501159,
+    "gpsLon": 1701804130,
+    "gpsAlt": 1688949446,
+    "gpsFix": 0,
+    "numSats": 0,
+    "baroAltMSL": 379992349,
+    "accuracyHor": 3376985563,
+    "accuracyVert": 47338,
+    "accuracyVel": 63449,
+    "velVert": 0,
+    "velNS": 0,
+    "VelEW": 0,
+    "emergencyStatus": 0,
+    "state": 0,
+    "squawk": 0
+   },
+   "frame": "fd1c000003010112270095d117a767398c2762786f65c652ab641d39a616dbb548c9eab8d9f7e890"
+  },
+  {
+   "name": "UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT",
+   "id": 10003,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "rfHealth": 0
+   },
+   "frame": "fd010000000101132700009e09"
+  },
+  {
+   "name": "UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT",
+   "id": 10003,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "rfHealth": 255
+   },
+   "frame": "fd010000010101132700ffe177"
+  },
+  {
+   "name": "UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT",
+   "id": 10003,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "rfHealth": 159
+   },
+   "frame": "fd0100000201011327009f6498"
+  },
+  {
+   "name": "UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT",
+   "id": 10003,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "rfHealth": 242
+   },
+   "frame": "fd010000030101132700f2f6cc"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_REGISTRATION",
+   "id": 10004,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "registration": "000000000000000000"
+   },
+   "frame": "fd01000000010114270000c3ac"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_REGISTRATION",
+   "id": 10004,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "registration": "ffffffffffffffffff"
+   },
+   "frame": "fd090000010101142700ffffffffffffffffff2b35"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_REGISTRATION",
+   "id": 10004,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "registration": "1e292355a040351c4d"
+   },
+   "frame": "fd0900000201011427001e292355a040351c4d1626"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_REGISTRATION",
+   "id": 10004,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "registration": "824ff2fed516aa4259"
+   },
+   "frame": "fd090000030101142700824ff2fed516aa4259d9f1"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_FLIGHTID",
+   "id": 10005,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "flight_id": "000000000000000000"
+   },
+   "frame": "fd010000000101152700009b63"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_FLIGHTID",
+   "id": 10005,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "flight_id": "ffffffffffffffffff"
+   },
+   "frame": "fd090000010101152700ffffffffffffffffff9af4"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_FLIGHTID",
+   "id": 10005,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "flight_id": "d82c2a90e651c9a95c"
+   },
+   "frame": "fd090000020101152700d82c2a90e651c9a95cdde9"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CFG_FLIGHTID",
+   "id": 10005,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "flight_id": "fe6b4e4c26789fc0fa"
+   },
+   "frame": "fd090000030101152700fe6b4e4c26789fc0faca66"
+  },
+  {
+   "name": "UAVIONIX_ADSB_GET",
+   "id": 10006,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "ReqMessageId": 0
+   },
+   "frame": "fd010000000101162700006bbe"
+  },
+  {
+   "name": "UAVIONIX_ADSB_GET",
+   "id": 10006,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "ReqMessageId": 4294967295
+   },
+   "frame": "fd040000010101162700ffffffff0bad"
+  },
+  {
+   "name": "UAVIONIX_ADSB_GET",
+   "id": 10006,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "ReqMessageId": 4029012526
+   },
+   "frame": "fd0400000201011627002eda25f07239"
+  },
+  {
+   "name": "UAVIONIX_ADSB_GET",
+   "id": 10006,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "ReqMessageId": 1665138417
+   },
+   "frame": "fd040000030101162700f1fe3f634dc1"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CONTROL",
+   "id": 10007,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "state": 0,
+    "baroAltMSL": 0,
+    "squawk": 0,
+    "emergencyStatus": 0,
+    "flight_id": "0000000000000000",
+    "x_bit": 0
+   },
+   "frame": "fd010000000101172700001154"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CONTROL",
+   "id": 10007,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "state": 255,
+    "baroAltMSL": -1,
+    "squawk": 65535,
+    "emergencyStatus": 255,
+    "flight_id": "ffffffffffffffff",
+    "x_bit": 255
+   },
+   "frame": "fd110000010101172700ffffffffffffffffffffffffffffffffff2e54"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CONTROL",
+   "id": 10007,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "state": 34,
+    "baroAltMSL": 1632715286,
+    "squawk": 49320,
+    "emergencyStatus": 14,
+    "flight_id": "aad99d7dee555fbb",
+    "x_bit": 70
+   },
+   "frame": "fd11000002010117270016425161a8c0220eaad99d7dee555fbb46ecc3"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_CONTROL",
+   "id": 10007,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "state": 2,
+    "baroAltMSL": 34996505,
+    "squawk": 6961,
+    "emergencyStatus": 0,
+    "flight_id": "0000000000000000",
+    "x_bit": 0
+   },
+   "frame": "fd07000003010117270019011602311b02f620"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_STATUS",
+   "id": 10008,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "state": 0,
+    "squawk": 0,
+    "NIC_NACp": 0,
+    "boardTemp": 0,
+    "fault": 0,
+    "flight_id": "0000000000000000"
+   },
+   "frame": "fd01000000010118270000d9ff"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_STATUS",
+   "id": 10008,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "state": 255,
+    "squawk": 65535,
+    "NIC_NACp": 255,
+    "boardTemp": 255,
+    "fault": 255,
+    "flight_id": "ffffffffffffffff"
+   },
+   "frame": "fd0e0000010101182700ffffffffffffffffffffffffffffce9b"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_STATUS",
+   "id": 10008,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "state": 151,
+    "squawk": 4489,
+    "NIC_NACp": 123,
+    "boardTemp": 146,
+    "fault": 29,
+    "flight_id": "02e3a75c494ae2aa"
+   },
+   "frame": "fd0e00000201011827008911977b921d02e3a75c494ae2aa9f9a"
+  },
+  {
+   "name": "UAVIONIX_ADSB_OUT_STATUS",
+   "id": 10008,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "state": 192,
+    "squawk": 2580,
+    "NIC_NACp": 70,
+    "boardTemp": 0,
+    "fault": 0,
+    "flight_id": "0000000000000000"
+   },
+   "frame": "fd040000030101182700140ac0464742"
+  }
+ ]
+}

@@ -1,0 +1,116 @@
+{
+ "dialect": "csAirLink",
+ "wire": 2,
+ "generator": "pymavlink mavgen_vectors.py",
+ "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "xmlFile": "csAirLink.xml",
+ "xmlHash": "f5b5ba62d0b65953438981ca95fc45dceb98d63601dfc0705ad91184227ee24d",
+ "cases": [
+  "zeros",
+  "max",
+  "random",
+  "trailing"
+ ],
+ "vectors": [
+  {
+   "name": "AIRLINK_AUTH",
+   "id": 52000,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "login": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "password": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "frame": "fd01000000010120cb0000fc7e"
+  },
+  {
+   "name": "AIRLINK_AUTH",
+   "id": 52000,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "login": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "password": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+   },
+   "frame": "fd64000001010120cb00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc561"
+  },
+  {
+   "name": "AIRLINK_AUTH",
+   "id": 52000,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "login": "804e6894f2aee1f4e9bd5f48a5a1cfc334737f5dc2d5e41e5ac1f711f59c72b9fc81164092e26a74bf8f3bcdba75d8dff258",
+    "password": "831bddf34e02beefc8bf08dd635b920dbc4188e72c543bb907e1da1a2e8cb23da278af98b98ec05e2ed6e98ea807b2a931b4"
+   },
+   "frame": "fd64000002010120cb00804e6894f2aee1f4e9bd5f48a5a1cfc334737f5dc2d5e41e5ac1f711f59c72b9fc81164092e26a74bf8f3bcdba75d8dff258831bddf34e02beefc8bf08dd635b920dbc4188e72c543bb907e1da1a2e8cb23da278af98b98ec05e2ed6e98ea807b2a931b4272b"
+  },
+  {
+   "name": "AIRLINK_AUTH",
+   "id": 52000,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "login": "e34d46adbe2e60f36b6904f451926d584d0cc16416806e29ccfb9864fcc92078f95762a2db1b42bc54cd3784f1bec737ec91",
+    "password": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "frame": "fd32000003010120cb00e34d46adbe2e60f36b6904f451926d584d0cc16416806e29ccfb9864fcc92078f95762a2db1b42bc54cd3784f1bec737ec917343"
+  },
+  {
+   "name": "AIRLINK_AUTH_RESPONSE",
+   "id": 52001,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "resp_type": 0
+   },
+   "frame": "fd01000000010121cb0000a4b1"
+  },
+  {
+   "name": "AIRLINK_AUTH_RESPONSE",
+   "id": 52001,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "resp_type": 255
+   },
+   "frame": "fd01000001010121cb00ffdbcf"
+  },
+  {
+   "name": "AIRLINK_AUTH_RESPONSE",
+   "id": 52001,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "resp_type": 224
+   },
+   "frame": "fd01000002010121cb00e05253"
+  },
+  {
+   "name": "AIRLINK_AUTH_RESPONSE",
+   "id": 52001,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "resp_type": 105
+   },
+   "frame": "fd01000003010121cb00693989"
+  }
+ ]
+}

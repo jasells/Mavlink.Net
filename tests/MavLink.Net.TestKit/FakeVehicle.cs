@@ -2,7 +2,7 @@ using CommonMessageId = MavLink.Net.Dialects.Common.MessageId;
 using MavLink.Net;
 using MavLink.Net.Utilities;
 
-namespace UnitTests;
+namespace MavLink.Net.TestKit;
 
 /// <summary>
 /// A synthetic PX4 vehicle over loopback UDP, shared by every unit test that needs something to

@@ -1,0 +1,460 @@
+{
+ "dialect": "cubepilot",
+ "wire": 2,
+ "generator": "pymavlink mavgen_vectors.py",
+ "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "xmlFile": "cubepilot.xml",
+ "xmlHash": "b4f76d660b41b16746f67fa8e17321ea6b65448791045154105f29b3a70ce7b9",
+ "cases": [
+  "zeros",
+  "max",
+  "random",
+  "trailing"
+ ],
+ "vectors": [
+  {
+   "name": "CUBEPILOT_RAW_RC",
+   "id": 50001,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "rc_raw": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "frame": "fd01000000010151c30000cfcc"
+  },
+  {
+   "name": "CUBEPILOT_RAW_RC",
+   "id": 50001,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "rc_raw": [
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255,
+     255
+    ]
+   },
+   "frame": "fd20000001010151c300ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff4e04"
+  },
+  {
+   "name": "CUBEPILOT_RAW_RC",
+   "id": 50001,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "rc_raw": [
+     198,
+     2,
+     229,
+     79,
+     22,
+     17,
+     243,
+     56,
+     222,
+     253,
+     204,
+     50,
+     91,
+     247,
+     79,
+     81,
+     80,
+     151,
+     21,
+     86,
+     109,
+     247,
+     201,
+     238,
+     198,
+     180,
+     21,
+     171,
+     22,
+     112,
+     67,
+     196
+    ]
+   },
+   "frame": "fd20000002010151c300c602e54f1611f338defdcc325bf74f51509715566df7c9eec6b415ab167043c4878e"
+  },
+  {
+   "name": "CUBEPILOT_RAW_RC",
+   "id": 50001,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "rc_raw": [
+     181,
+     245,
+     255,
+     159,
+     252,
+     18,
+     39,
+     87,
+     1,
+     58,
+     190,
+     162,
+     50,
+     10,
+     35,
+     236,
+     226,
+     141,
+     179,
+     113,
+     47,
+     179,
+     47,
+     86,
+     19,
+     197,
+     88,
+     115,
+     117,
+     104,
+     73,
+     5
+    ]
+   },
+   "frame": "fd20000003010151c300b5f5ff9ffc122757013abea2320a23ece28db3712fb32f5613c55873756849057621"
+  },
+  {
+   "name": "HERELINK_VIDEO_STREAM_INFORMATION",
+   "id": 50002,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "camera_id": 0,
+    "status": 0,
+    "framerate": 0.0,
+    "resolution_h": 0,
+    "resolution_v": 0,
+    "bitrate": 0,
+    "rotation": 0,
+    "uri": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "frame": "fd01000000010152c300009ca1"
+  },
+  {
+   "name": "HERELINK_VIDEO_STREAM_INFORMATION",
+   "id": 50002,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "camera_id": 255,
+    "status": 255,
+    "framerate": 3.4028234663852886e+38,
+    "resolution_h": 65535,
+    "resolution_v": 65535,
+    "bitrate": 4294967295,
+    "rotation": 65535,
+    "uri": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+   },
+   "frame": "fdf6000001010152c300ffff7f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0c2c"
+  },
+  {
+   "name": "HERELINK_VIDEO_STREAM_INFORMATION",
+   "id": 50002,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "camera_id": 51,
+    "status": 163,
+    "framerate": -259.5,
+    "resolution_h": 9214,
+    "resolution_v": 61679,
+    "bitrate": 3902334593,
+    "rotation": 7420,
+    "uri": "2c99f29c3d6a3f047213fc1db6410de6e1ea097101dfd1a12c07db812816539e7fa8f8e477a46d2d47fa7516153f839e593b9cdae24ce4432cff9dd6cc5ff543caeaa8be56cdc8158a41710efd96cc1b861a0989b4a4da9a2ae2b7444b2921d44cb36ee950bacb7fe27927bfe43dfdf3b3785957bcb6042787a77301da537e287ed1a7039dc284abe135c9fce9c745316a907eef232a097a75055cb41a9721d711a9569844e4e22ac8d721cea37fc3f56bef44c3355778782ffff8867412f2261e67207ee3da84f0b2679bfd8cda48f3df564b5a5963e030c756148908a7428b81f68a4f1d83"
+   },
+   "frame": "fdf6000002010152c30000c081c381e698e8fe23eff0fc1c33a32c99f29c3d6a3f047213fc1db6410de6e1ea097101dfd1a12c07db812816539e7fa8f8e477a46d2d47fa7516153f839e593b9cdae24ce4432cff9dd6cc5ff543caeaa8be56cdc8158a41710efd96cc1b861a0989b4a4da9a2ae2b7444b2921d44cb36ee950bacb7fe27927bfe43dfdf3b3785957bcb6042787a77301da537e287ed1a7039dc284abe135c9fce9c745316a907eef232a097a75055cb41a9721d711a9569844e4e22ac8d721cea37fc3f56bef44c3355778782ffff8867412f2261e67207ee3da84f0b2679bfd8cda48f3df564b5a5963e030c756148908a7428b81f68a4f1d83c363"
+  },
+  {
+   "name": "HERELINK_VIDEO_STREAM_INFORMATION",
+   "id": 50002,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "camera_id": 0,
+    "status": 0,
+    "framerate": 710.5,
+    "resolution_h": 49224,
+    "resolution_v": 49794,
+    "bitrate": 2826900467,
+    "rotation": 0,
+    "uri": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "frame": "fd0c000003010152c30000a03144f3137fa848c082c2dcd4"
+  },
+  {
+   "name": "HERELINK_TELEM",
+   "id": 50003,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "rssi": 0,
+    "snr": 0,
+    "rf_freq": 0,
+    "link_bw": 0,
+    "link_rate": 0,
+    "cpu_temp": 0,
+    "board_temp": 0
+   },
+   "frame": "fd01000000010153c300000390"
+  },
+  {
+   "name": "HERELINK_TELEM",
+   "id": 50003,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "rssi": 255,
+    "snr": -1,
+    "rf_freq": 4294967295,
+    "link_bw": 4294967295,
+    "link_rate": 4294967295,
+    "cpu_temp": -1,
+    "board_temp": -1
+   },
+   "frame": "fd13000001010153c300ffffffffffffffffffffffffffffffffffffffc742"
+  },
+  {
+   "name": "HERELINK_TELEM",
+   "id": 50003,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "rssi": 153,
+    "snr": 22152,
+    "rf_freq": 72681246,
+    "link_bw": 3256046808,
+    "link_rate": 2454968749,
+    "cpu_temp": 7396,
+    "board_temp": -3785
+   },
+   "frame": "fd13000002010153c3001e075504d85413c2add953928856e41c37f19929e3"
+  },
+  {
+   "name": "HERELINK_TELEM",
+   "id": 50003,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "rssi": 0,
+    "snr": -23842,
+    "rf_freq": 2397113252,
+    "link_bw": 864028507,
+    "link_rate": 1560887481,
+    "cpu_temp": 0,
+    "board_temp": 0
+   },
+   "frame": "fd0e000003010153c300a40be18e5b078033b940095ddea262e2"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_START",
+   "id": 50004,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "target_system": 0,
+    "target_component": 0,
+    "size": 0,
+    "crc": 0
+   },
+   "frame": "fd01000000010154c30000ad8f"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_START",
+   "id": 50004,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "target_system": 255,
+    "target_component": 255,
+    "size": 4294967295,
+    "crc": 4294967295
+   },
+   "frame": "fd0a000001010154c300ffffffffffffffffffffbc49"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_START",
+   "id": 50004,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "target_system": 124,
+    "target_component": 109,
+    "size": 4148685897,
+    "crc": 937614102
+   },
+   "frame": "fd0a000002010154c30049ec47f716dbe2377c6d049c"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_START",
+   "id": 50004,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "target_system": 0,
+    "target_component": 0,
+    "size": 3806126984,
+    "crc": 2652294765
+   },
+   "frame": "fd08000003010154c30088e3dce26dce169e46e6"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_RESP",
+   "id": 50005,
+   "case": "zeros",
+   "sys": 1,
+   "comp": 1,
+   "seq": 0,
+   "fields": {
+    "target_system": 0,
+    "target_component": 0,
+    "offset": 0
+   },
+   "frame": "fd01000000010155c30000a76b"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_RESP",
+   "id": 50005,
+   "case": "max",
+   "sys": 1,
+   "comp": 1,
+   "seq": 1,
+   "fields": {
+    "target_system": 255,
+    "target_component": 255,
+    "offset": 4294967295
+   },
+   "frame": "fd06000001010155c300ffffffffffffb830"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_RESP",
+   "id": 50005,
+   "case": "random",
+   "sys": 1,
+   "comp": 1,
+   "seq": 2,
+   "fields": {
+    "target_system": 191,
+    "target_component": 66,
+    "offset": 2469780661
+   },
+   "frame": "fd06000002010155c300b5dc3593bf426c1c"
+  },
+  {
+   "name": "CUBEPILOT_FIRMWARE_UPDATE_RESP",
+   "id": 50005,
+   "case": "trailing",
+   "sys": 1,
+   "comp": 1,
+   "seq": 3,
+   "fields": {
+    "target_system": 157,
+    "target_component": 0,
+    "offset": 1404066290
+   },
+   "frame": "fd05000003010155c300f259b0539d9942"
+  }
+ ]
+}

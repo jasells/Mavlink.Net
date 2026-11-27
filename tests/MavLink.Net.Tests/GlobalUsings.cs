@@ -6,3 +6,4 @@ global using System.Collections.Concurrent;
 global using MavLink.Net.Dialects.Minimal;
 global using MavLink.Net.Dialects.Standard;
 global using MavLink.Net.Dialects.Common;
+global using MavLink.Net.TestKit;
