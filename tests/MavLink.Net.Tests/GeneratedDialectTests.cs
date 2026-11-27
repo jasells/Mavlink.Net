@@ -207,11 +207,30 @@ public sealed class GeneratedDialectTests
     }
 
     [Fact]
-    public void EnumUnderlyingTypes_AreTheWidestFieldWidth()
+    public void EnumUnderlyingTypes_AreTheWidestFieldWidth_InTheDefiningFilesClosure()
     {
-        Enum.GetUnderlyingType(typeof(MAV_BOOL)).ShouldBe(typeof(byte), "used by uint8_t and int8_t fields");
-        Enum.GetUnderlyingType(typeof(GIMBAL_DEVICE_CAP_FLAGS)).ShouldBe(typeof(uint), "used by uint16_t and uint32_t fields");
+        // Common defines it and uses it in uint16_t and uint32_t fields.
+        Enum.GetUnderlyingType(typeof(GIMBAL_DEVICE_CAP_FLAGS)).ShouldBe(typeof(uint));
         Enum.GetUnderlyingType(typeof(MAV_CMD)).ShouldBe(typeof(ushort));
+
+        // Standard defines MAV_BOOL but no standard message uses it, so it gets the default width.
+        // Uses in common (which includes standard) don't count: otherwise a package generating only
+        // common could assume a width the separately generated standard type doesn't have -- the bug
+        // that laid ardupilotmega's MOUNT_CONFIGURE out as 9 bytes for a 6-byte payload.
+        Enum.GetUnderlyingType(typeof(MAV_BOOL)).ShouldBe(typeof(int));
+    }
+
+    [Fact]
+    public void FieldNarrowerThanItsEnum_KeepsItsWireType_WithATypedAccessor()
+    {
+        // LANDING_TARGET.position_valid: uint8_t on the wire, enum MAV_BOOL (int).
+        var type = typeof(mavlink_landing_target_t);
+        type.GetField(nameof(mavlink_landing_target_t.position_valid))!.FieldType.ShouldBe(typeof(byte));
+        type.GetProperty(nameof(mavlink_landing_target_t.position_valid_enum))!.PropertyType.ShouldBe(typeof(MAV_BOOL));
+
+        var home = new mavlink_landing_target_t { position_valid_enum = MAV_BOOL.TRUE };
+        home.position_valid.ShouldBe((byte)MAV_BOOL.TRUE);
+        Should.Throw<OverflowException>(() => home.position_valid_enum = (MAV_BOOL)300);
     }
 
     [Fact]

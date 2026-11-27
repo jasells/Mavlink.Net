@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>MavLink.Net.Px4</RootNamespace>
+    <Description>PX4 support for MavLink.Net: Px4Controller with flight-mode setting and decoding, PX4 custom-mode tables (extensible for custom firmware), the DO_SET_MODE command extension, and the development dialect PX4 uses.</Description>
+    <PackageTags>mavlink;px4;drone;uav</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MavLink.Net\MavLink.Net.csproj" />
+    <ProjectReference Include="..\MavLink.Net.Dialects.Development\MavLink.Net.Dialects.Development.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MavLink.Net" />
+    <Using Include="System.Net" />
+    <Using Include="System.Collections.Concurrent" />
+    <Using Include="System.Globalization" />
+    <Using Include="MavLink.Net.Dialects.Minimal" />
+    <Using Include="MavLink.Net.Dialects.Common" />
+  </ItemGroup>
+
+</Project>

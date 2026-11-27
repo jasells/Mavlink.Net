@@ -413,6 +413,47 @@ The task:
       - command enum holds only development's entries
       - a message round-trips once registered
     - **Result: 296/296.** The solution builds with 0 warnings (except NU1900) with Python unavailable.
+  - **Step 5 done (`MavLink.Net.Px4`):**
+    - **PX4 baseline: v1.12** (decided). Mode tables verified against PX4 **v1.12.3** `src/modules/commander/px4_custom_mode.h` (fetched). Corrections to the old core table:
+      - main mode 9 is `SIMPLE`, not `KNOBS`
+      - AUTO sub mode 7 is `RESERVED_DO_NOT_USE` ("was RTGS, deleted 2020-03-05") and is now unnamed, so it prints as `AUTO.UNKNOWN(7)` unless a firmware names it (Griffon's RTGS belongs in the Griffon lib)
+      - `FOLLOW_TARGET = 8` and `PRECLAND = 9` were added
+      - the POSCTL sub mode `ORBIT = 1` is now handled (the old code assumed only AUTO had sub modes)
+
+      The README names the v1.12 baseline, and the NuGet version is to match (owner).
+    - **Moved into `MavLink.Net.Px4`** (namespace `MavLink.Net.Px4`):
+      - `Px4CustomMode`: constants; mutable name tables with `RegisterMainMode`/`RegisterSubMode` for newer or custom firmware; the `base_mode` helpers removed (use core `MavModeFlags`)
+      - `ActuatorControlTargetView`: documented, the stray duplicate summary removed, `Packet` now get-only
+      - `SendSetCustomModeAsync`, as an `IMavCommander` extension (`Px4CommanderExtensions`), removed from `IMavCommander`/`MavCommander`
+    - **New `Px4Mode`** (a main/sub record struct): named QGC modes (Manual … PrecisionLand), plus `CustomMode`/`Name`/`FromCustomMode`. Legacy `Manual = AUTO<<16` and `RTL = AUTO+LAND` are fixed by construction.
+    - **New `Px4Controller : MavController`:** the ctor registers `DevelopmentDialect`; `SetModeAsync(Px4Mode)`, static `ModeOf(heartbeat)`, PX4 `DescribeMode`. The base `RequireCommander()` is now `protected`, for derived controllers' commands.
+    - **Found a port clash I introduced in step 2.** Step 2's two command tests used offsets 17/18, which the `CommandMethods_ThrowAfterDispose` theory passes through `[InlineData]` (invisible to a `BasePort + N` grep). They were moved to 24/25. When checking ports, also check offsets passed as data.
+    - **Tests:** `Px4ControllerTests` (new band 21300) cover dialect registration on construction, `SetModeAsync` encoding, the pre-start guard, `DescribeMode`/`ModeOf` from a streamed heartbeat, the base fallback without the custom flag, every named mode's firmware name and round trip, custom-mode registration, and the extension on any commander. The `MavCommanderTests` PX4 cases were updated to v1.12. The test aliases the development namespace, because importing both it and Common makes `MAV_CMD` ambiguous (as the README warns).
+    - **Result: 321/321**, stable across 2 runs.
+    - **Follow-up: dialect-specific test projects.** New **`tests/MavLink.Net.Px4.Tests`** holds `DevelopmentDialectTests`, `Px4ControllerTests` and the new `Px4CustomModeTests`, which takes the PX4 cases out of `MavCommanderTests` (DO_SET_MODE encoding, union decode, names, and the extension-after-dispose case from the dispose theory). `MavLink.Net.Tests` is core-only again, with no PX4/development references.
+      - Shared helpers (`FakeVehicle`, `Frames`, `Loopback`) are **linked**, not copied. A real test-kit project comes with `DialectConformance` in step 7.
+      - Core grants `InternalsVisibleTo` to `MavLink.Net.Px4.Tests` and `MavLink.Net.ArduPilot.Tests`, because the linked `FakeVehicle` uses the commander's internal heartbeat-period ctor. Without it, the call silently bound to the public `bool sendHeartbeat` overload and failed to compile.
+      - Totals are unchanged (279 core + 42 PX4 = 321).
+      - `MavLink.Net.Standard.sln` is stale: it lists only the legacy projects removed in Phase 0. `MavLink.Net.slnx` is the solution. Recommend deleting the `.sln` (owner to decide).
+  - **Step 6 done (`MavLink.Net.ArduPilot` + `tests/MavLink.Net.ArduPilot.Tests`):**
+    - **Library:** six `MavlinkDialect` items (`Emit="root"`): ardupilotmega (73 messages), uAvionix (8), icarous (2), loweheiser (1), cubepilot (5), csAirLink (2), each in its own namespace (`MavLink.Net.Dialects.Ardupilotmega`, `.Uavionix`, …). It imports only `Common` globally and reaches ardupilotmega through an `Apm` alias, because it also defines `MAV_CMD`.
+    - **`ArduPilotController : MavController`:**
+      - the ctor registers all six (`RegisterDialects()`, also public static)
+      - `SetModeAsync(uint)` plus typed overloads for `COPTER_MODE`/`PLANE_MODE`/`ROVER_MODE`/`SUB_MODE`/`TRACKER_MODE` (DO_SET_MODE, param1 CUSTOM_MODE_ENABLED, param2 the mode number)
+      - `Firmware` and `FirmwareOf(MAV_TYPE)` (multirotor/heli → Copter, fixed wing/VTOL → Plane, rover/boat → Rover, sub, tracker)
+      - `ModeName`; `DescribeMode` uses the firmware's table (the same number means LOITER on Copter and FLY_BY_WIRE_A on Plane)
+      - arming uses core's `ArmAsync` (component 1); no legacy component-250 special case
+    - **ArduPilot baseline: the mode tables are generated from the pinned `ardupilotmega.xml`**, with no hand-maintained table. Named in the README.
+    - **Home at seq 0: explicit, not hidden (decided in implementation).** `ArduPilotMission.WithHome`/`WithoutHome`/`HomeOf` helpers. Hiding home would need an item-inserting upload hook *and* a seq offset on set-current and MISSION_CURRENT. Explicit keeps item numbers equal to the vehicle's.
+    - **Generator bug found by the struct-size test, and fixed in the fork:** an enum's underlying type was computed from every field in the *generation run*, so a package generating on top of another could assume a width the already-generated referenced type didn't have. ardupilotmega's `MOUNT_CONFIGURE.mount_mode` (`uint8_t`) was typed as common's `MAV_MOUNT_MODE`, which is `int` in core (no common message uses it): **9 bytes for a 6-byte payload, a silent wire corruption.**
+      - The fix (`resolve_underlying_types`): an enum's width comes only from fields in the **closure of the file that defines it**, never from files that include it. That makes it a property of the enum, the same for every package. Narrower downstream fields keep their wire type with the checked `_enum` accessor (`mount_mode` + `mount_mode_enum`).
+      - **The one core change:** standard's `MAV_BOOL` is now `int` (no standard message uses it), so common's `LANDING_TARGET.position_valid` is `byte` + `position_valid_enum`. That was the same latent mismatch inside core.
+      - Development is unchanged apart from its manifest. Core's test was updated, plus a new test of the narrower-field accessor.
+      - **The fork change is uncommitted in `external/pymavlink`. It must be committed and pushed (owner OK), then the pin bumped, before a fresh clone's generator hash matches the committed manifests.**
+    - **Tests (30):**
+      - `ArduPilotDialectTests`: per-dialect message counts and namespaces; all six register over the built-ins with no conflicts/aliases; no copy of core generated; every struct unmanaged with `SizeOf == PayloadLength` (the test that found the bug); command enum has only ardupilotmega entries; a message round-trips
+      - `ArduPilotControllerTests` (band 21350): ctor registration; DO_SET_MODE encoding; firmware inference; DescribeMode from a streamed heartbeat and per firmware; FirmwareOf theory; unknown-mode naming; mission helpers; upload/download round trip with the home slot
+    - **Result:** core 280, PX4 42, ArduPilot 30, CodeGen 22, all passing, built with Python unavailable.
 
 | Project | Contents |
 |---|---|

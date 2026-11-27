@@ -45,11 +45,12 @@ disposal throws `ObjectDisposedException` instead: `Send`, and every subscriptio
 
 ## Putting it together
 
-`MavlinkController` owns a listener and a commander, discovers the vehicle, and disposes both in the
-right order. For the ordinary case of talking to one vehicle, it is the entry point:
+`MavController` owns a listener and a commander, discovers the vehicle, and disposes both in the
+right order. For the ordinary case of talking to one vehicle, it -- or the autopilot-specific
+controller deriving from it (see [Autopilot libraries](#autopilot-libraries)) -- is the entry point:
 
 ```csharp
-await using var mav = new MavlinkController(localPort: 18570)
+await using var mav = new Px4Controller(localPort: 18570)   // MavLink.Net.Px4
 {
     AckTimeout = TimeSpan.FromSeconds(1),
     Attempts = 4,
@@ -63,9 +64,10 @@ if (!await mav.StartAsync(cancellationToken))
     return;
 }
 
-var result = await mav.Commander!.SendSetCustomModeAsync(Px4CustomMode.Manual, cancellationToken: ct);
+var result = await mav.SetModeAsync(Px4Mode.Position, cancellationToken: ct);
+await mav.ArmAsync(true, cancellationToken: ct);
 
-using var modes = mav.HeartbeatRx.Subscribe(m => Console.WriteLine(Px4CustomMode.Name(m.Payload.custom_mode)));
+using var modes = mav.HeartbeatRx.Subscribe(m => Console.WriteLine(mav.DescribeMode(m.Payload)));  // e.g. "AUTO.MISSION"
 ```
 
 Construction binds the socket and starts receiving; `StartAsync` waits for a HEARTBEAT and builds the
@@ -147,6 +149,39 @@ Console.WriteLine($"{all.Count} parameters loaded");
 
 Use a `BroadcastListener` directly when there is no vehicle to address -- watching the raw stream,
 decoding whatever is on the wire. See the Disposal section above for the lifetime rules either way.
+
+## Autopilot libraries
+
+Core is autopilot-agnostic: `MavController` handles discovery, parameters, missions, arming
+(`ArmAsync`), message rates (`SetMessageIntervalAsync`) and commands for any vehicle. Autopilot
+behaviour lives in separate packages, each with a controller deriving from `MavController`:
+
+| Package | Controller | Baseline | Adds |
+|---|---|---|---|
+| `MavLink.Net.Px4` | `Px4Controller` | **PX4 v1.12** | `SetModeAsync(Px4Mode)`, PX4 mode names in `DescribeMode`, `Px4CustomMode` tables, `SendSetCustomModeAsync` on any commander, the `development` dialect |
+| `MavLink.Net.ArduPilot` | `ArduPilotController` | **`ardupilotmega.xml` at the pinned mavlink commit** | `SetModeAsync` for Copter/Plane/Rover/Sub/Tracker modes, per-firmware mode names in `DescribeMode` (firmware inferred from the vehicle type), `ArduPilotMission` home-slot helpers, the `ardupilotmega` dialect and its five includes |
+
+**PX4 baseline.** The mode tables (`Px4CustomMode`, `Px4Mode`) match PX4 v1.12's
+`px4_custom_mode.h`. PX4 only ever adds modes, so newer firmware works. Modes added after v1.12
+show as `UNKNOWN(n)` until you name them with `Px4CustomMode.RegisterMainMode`/`RegisterSubMode`, the
+same way custom firmware names its own.
+
+**ArduPilot baseline.** ArduPilot publishes its mode numbers in `ardupilotmega.xml` (`COPTER_MODE`,
+`PLANE_MODE`, `ROVER_MODE`, `SUB_MODE`, `TRACKER_MODE`), so the tables are generated with the dialect
+and match the pinned upstream mavlink XML. Nothing is hand-maintained. ArduPilot keeps home as mission
+item 0; `ArduPilotController` does not hide that, so item numbers always match the vehicle. Use
+`ArduPilotMission.WithHome`/`WithoutHome` to add or strip the slot.
+
+`Px4Controller` registers the `development` dialect when constructed, and `ArduPilotController` registers
+`ardupilotmega` and its includes. Import only one dialect's
+namespace per file, or use an alias: `development` defines its own `MAV_CMD` with only its additions,
+so importing both `MavLink.Net.Dialects.Common` and `MavLink.Net.Dialects.Development` makes `MAV_CMD`
+ambiguous (the same applies to `MavLink.Net.Dialects.Ardupilotmega`):
+
+```csharp
+using MavLink.Net.Dialects.Common;
+using Development = MavLink.Net.Dialects.Development;
+```
 
 ## Dialects and registration
 

@@ -2,7 +2,7 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: f7b2b7bcf6a1c54569c312d9c5fa46e087a6011167f6a9f5a5007aadfb5e03d8
+// inputs-hash: 0203e588ee6de70999fe3cb51ab70650d7e30f92a4b1c2c42824528f06298863
 // output: development.g.cs
 
 namespace MavLink.Net.Dialects.Development;
@@ -11,10 +11,10 @@ namespace MavLink.Net.Dialects.Development;
 internal static class MavlinkBuildInfo
 {
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "f7b2b7bcf6a1c54569c312d9c5fa46e087a6011167f6a9f5a5007aadfb5e03d8";
+    public const string InputsHash = "0203e588ee6de70999fe3cb51ab70650d7e30f92a4b1c2c42824528f06298863";
 
     /// <summary>Hash over the generator's own files.</summary>
-    public const string GeneratorHash = "d0fed94e309aef216011d4127fcbffa809cf160847a9903cde4dba9be777a1c3";
+    public const string GeneratorHash = "5615820adaa92d686eb7d465235f7f1c62d55f4bdb23c276a5fadeb175cd22c3";
 
     /// <summary>SHA-256 of each input XML file, LF-normalised, by file name.</summary>
     public static readonly global::System.Collections.Generic.IReadOnlyDictionary<string, string> XmlHashes =

@@ -1,30 +1,20 @@
-namespace MavLink.Net;
+namespace MavLink.Net.Px4;
 
 /// <summary>
-/// Defines groups in <see cref="mavlink_actuator_control_target_t.group_mlx"/>
+/// The actuator group an ACTUATOR_CONTROL_TARGET sample describes
+/// (<see cref="mavlink_actuator_control_target_t.group_mlx"/>), as PX4 numbers them on a VTOL.
 /// </summary>
 public enum VtolActuatorGroup : byte
 {
+    /// <summary>Group 0: the multicopter (hover) actuators.</summary>
     Multicopter = 0,
+
+    /// <summary>Group 1: the fixed-wing (forward flight) actuators.</summary>
     FixedWing = 1,
 }
 
 /// <summary>
-/// The read-only axis contract a decoded ACTUATOR_CONTROL_TARGET sample satisfies.
-/// </summary>
-///<example>
-/// // public members
-/// {
-///    VtolActuatorGroup GroupMlx { get; }
-///    float Pitch { get; }
-///    float Roll { get; }
-///    float Throttle { get; }
-///    float Yaw { get; }
-///    string ToString();
-/// }
-///</example>
-/// <summary>
-/// Names the axes in an ACTUATOR_CONTROL_TARGET payload.
+/// Names the axes in a PX4 ACTUATOR_CONTROL_TARGET payload.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -121,6 +111,6 @@ public struct ActuatorControlTargetView
     // the alignment this type promises. Runs once.
     private static readonly int GroupWidth = Enum.GetNames<VtolActuatorGroup>().Max(name => name.Length);
 
-    public mavlink_actuator_control_target_t Packet { get; set; }
-
+    /// <summary>Gets the payload this view reads, for anything not named above.</summary>
+    public mavlink_actuator_control_target_t Packet { get; }
 }

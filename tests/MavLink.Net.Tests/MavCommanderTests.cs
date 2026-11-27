@@ -393,35 +393,11 @@ public class MavCommanderTests
         vehicle.CommandsReceived.ShouldBe(0);
     }
 
-    /// <summary>
-    /// DO_SET_MODE carries the PX4 mode in its params, not in a custom_mode word: commander reads
-    /// param1 as base_mode and param2/param3 as the custom main/sub mode.
-    /// </summary>
-    [Fact]
-    public async Task SendSetCustomModeAsync_EncodesTheModeInTheParams()
-    {
-        await using var vehicle = new FakeVehicle(BasePort + 9, dropFirst: 0);
-
-        await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
-
-        var result = await vehicle.Commander.SendSetCustomModeAsync(
-            Px4CustomMode.Manual,
-            cancellationToken: TestContext.Current.CancellationToken);
-
-        result.Result.ShouldBe(MAV_RESULT.ACCEPTED);
-
-        var sent = vehicle.LastCommand.ShouldNotBeNull();
-        sent.command.ShouldBe(MAV_CMD.DO_SET_MODE);
-        sent.param1.ShouldBe((float)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED);
-        sent.param2.ShouldBe((float)Px4CustomMode.Manual);
-        sent.param3.ShouldBe(0f);
-    }
-
     /// <summary>A command from another dialect, sent by its numeric id, goes out as that id and is acked by it.</summary>
     [Fact]
     public async Task SendCommandAsync_ByNumericId_SendsThatId()
     {
-        await using var vehicle = new FakeVehicle(BasePort + 17, dropFirst: 0);
+        await using var vehicle = new FakeVehicle(BasePort + 24, dropFirst: 0);
         await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
 
         var result = await vehicle.Commander.SendCommandAsync(
@@ -438,7 +414,7 @@ public class MavCommanderTests
     [Fact]
     public async Task SendCommandAsync_ByEnum_SendsItsValue_AndRejectsOutOfRange()
     {
-        await using var vehicle = new FakeVehicle(BasePort + 18, dropFirst: 0);
+        await using var vehicle = new FakeVehicle(BasePort + 25, dropFirst: 0);
         await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
 
         var result = await vehicle.Commander.SendCommandAsync(
@@ -484,48 +460,13 @@ public class MavCommanderTests
         MavModeFlags.IsArmed(MAV_MODE_FLAG.CUSTOM_MODE_ENABLED).ShouldBeFalse();
     }
 
-    /// <summary>
-    /// HEARTBEAT.custom_mode is the firmware's px4_custom_mode union: main_mode in byte 2, sub_mode
-    /// in byte 3.
-    /// </summary>
     [Fact]
-    public void Px4CustomMode_DecodesTheHeartbeatUnion()
+    public void MavModeFlags_NamesBaseModeFlags()
     {
-        uint customMode = (4u << 24) | ((uint)Px4CustomMode.Auto << 16);
-
-        Px4CustomMode.MainMode(customMode).ShouldBe(Px4CustomMode.Auto);
-        Px4CustomMode.SubMode(customMode).ShouldBe((byte)4);
-        Px4CustomMode.IsCustomModeEnabled((byte)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED).ShouldBeTrue();
-        Px4CustomMode.IsCustomModeEnabled(0).ShouldBeFalse();
-    }
-
-    /// <summary>
-    /// Names follow the firmware's PX4_CUSTOM_MAIN_MODE / PX4_CUSTOM_SUB_MODE_AUTO enums, and
-    /// values outside them are shown rather than guessed.
-    /// </summary>
-    [Theory]
-    [InlineData(Px4CustomMode.Manual, 0, "MANUAL")]
-    [InlineData(3, 0, "POSCTL")]
-    [InlineData(Px4CustomMode.Auto, 4, "AUTO.MISSION")]
-    [InlineData(Px4CustomMode.Auto, 7, "AUTO.RTGS")]
-    [InlineData(Px4CustomMode.Auto, 9, "AUTO.UNKNOWN(9)")]
-    [InlineData(Px4CustomMode.Manual, 2, "MANUAL.UNKNOWN(2)")]
-    [InlineData(11, 0, "UNKNOWN(11)")]
-    [InlineData(0, 0, "UNKNOWN(0)")]
-    public void Px4CustomMode_NamesModesAsTheFirmwareDoes(byte main, byte sub, string expected)
-    {
-        uint customMode = ((uint)sub << 24) | ((uint)main << 16);
-
-        Px4CustomMode.Name(customMode).ShouldBe(expected);
-    }
-
-    [Fact]
-    public void Px4CustomMode_NamesBaseModeFlags()
-    {
-        // What SITL reports in MANUAL.
-        Px4CustomMode.BaseModeFlags(0x51).ShouldBe("CUSTOM_MODE_ENABLED|STABILIZE_ENABLED|MANUAL_INPUT_ENABLED");
-        Px4CustomMode.BaseModeFlags(0x01).ShouldBe("CUSTOM_MODE_ENABLED");
-        Px4CustomMode.BaseModeFlags(0).ShouldBe("NONE");
+        // What SITL reports in MANUAL. (Moved from Px4CustomMode: base_mode is not PX4-specific.)
+        MavModeFlags.Describe((MAV_MODE_FLAG)0x51).ShouldBe("CUSTOM_MODE_ENABLED|STABILIZE_ENABLED|MANUAL_INPUT_ENABLED");
+        MavModeFlags.Describe(MAV_MODE_FLAG.CUSTOM_MODE_ENABLED).ShouldBe("CUSTOM_MODE_ENABLED");
+        MavModeFlags.Describe(0).ShouldBe("NONE");
     }
 
     /// <summary>
@@ -681,7 +622,6 @@ public class MavCommanderTests
     /// <param name="portOffset"> Keeps each case on its own port. </param>
     [Theory]
     [InlineData(nameof(MavCommander.SendCommandAsync), 17)]
-    [InlineData(nameof(MavCommander.SendSetCustomModeAsync), 18)]
     [InlineData(nameof(MavCommander.RequestMessageAsync), 20)]
     public async Task CommandMethods_ThrowAfterDispose_WithoutTransmitting(string method, int portOffset)
     {
@@ -699,8 +639,6 @@ public class MavCommanderTests
                 MAV_CMD.REQUEST_MESSAGE,
                 new mavlink_command_long_t { param1 = mavlink_system_time_t.MsgId },
                 cancellationToken: ct),
-            nameof(MavCommander.SendSetCustomModeAsync) => () => commander.SendSetCustomModeAsync(
-                Px4CustomMode.Manual, cancellationToken: ct),
             nameof(MavCommander.RequestMessageAsync) => () => commander.RequestMessageAsync(
                 mavlink_system_time_t.MsgId, cancellationToken: ct),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, "no call wired up for this method"),

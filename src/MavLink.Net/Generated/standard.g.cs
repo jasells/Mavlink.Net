@@ -33,7 +33,7 @@ public enum FIRMWARE_VERSION_TYPE : int
 
 /// <summary>Enum used to indicate true or false (also: success or failure, enabled or disabled, active or inactive).</summary>
 [global::MavLink.Net.MavlinkDescription("Enum used to indicate true or false (also: success or failure, enabled or disabled, active or inactive).")]
-public enum MAV_BOOL : byte
+public enum MAV_BOOL : int
 {
     /// <summary>False.</summary>
     [global::MavLink.Net.MavlinkDescription("False.")]

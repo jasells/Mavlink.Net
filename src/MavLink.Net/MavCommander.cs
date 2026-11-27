@@ -18,7 +18,6 @@ public interface IMavCommander
     Task<CommandOutcome> SendCommandAsync(ushort commandId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId, mavlink_command_long_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default) where TCmd : struct, Enum;
     Task<CommandOutcome> SendCommandAsync<TCmd>(TCmd commandId, mavlink_command_int_t command, TimeSpan? timeout = null, CancellationToken cancellationToken = default) where TCmd : struct, Enum;
-    Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode, byte subMode = 0, TimeSpan? timeout = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -440,38 +439,6 @@ public sealed class MavCommander : IDisposable, IMavCommander
         // Every attempt went unanswered. The vehicle has very likely executed the command anyway --
         // see the type remarks -- so this is "we never heard back", not "it did not happen".
         return new CommandOutcome(cmdId, null, Attempts, Stopwatch.GetElapsedTime(started));
-    }
-
-    /// <summary>
-    /// Sends DO_SET_MODE with base_mode = 1 (MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) and the given PX4
-    /// custom main/sub mode. See <see cref="Px4CustomMode"/>.
-    /// </summary>
-    /// <remarks>
-    /// An ACCEPTED ack means commander took the command, not that the vehicle is now flying the mode:
-    /// confirm that from HEARTBEAT.custom_mode.
-    /// </remarks>
-    /// <param name="mainMode"> The custom main mode, e.g. <see cref="Px4CustomMode.Manual"/>. </param>
-    /// <param name="subMode"> The custom sub mode. Only AUTO uses one. </param>
-    /// <param name="timeout"> Per-attempt ack budget. Defaults to <see cref="DefaultTimeout"/>. </param>
-    /// <param name="cancellationToken"> Abandons the wait early. </param>
-    /// <returns> As <see cref="SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>. </returns>
-    /// <exception cref="ObjectDisposedException">
-    /// This commander has been disposed. Surfaces through the returned task, as from <see cref="SendCommandAsync(MAV_CMD, mavlink_command_long_t, TimeSpan?, CancellationToken)"/>.
-    /// </exception>
-    public Task<CommandOutcome> SendSetCustomModeAsync(byte mainMode,
-                                                            byte subMode = 0,
-                                                            TimeSpan? timeout = null,
-                                                            CancellationToken cancellationToken = default)
-    {
-        var cmdId = MAV_CMD.DO_SET_MODE;
-        var command = new mavlink_command_long_t
-        {
-            param1 = (float)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED,
-            param2 = mainMode,
-            param3 = subMode,
-        };
-
-        return SendCommandAsync(cmdId, command, timeout, cancellationToken);
     }
 
     /// <summary>

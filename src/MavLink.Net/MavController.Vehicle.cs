@@ -173,8 +173,14 @@ public partial class MavController
     /// <summary>MAV_CMD_COMPONENT_ARM_DISARM param2 value that forces arming or disarming.</summary>
     private const float ForceArmMagic = 21196;
 
-    /// <summary>The commander, once started; throws the same way the mission operations do otherwise.</summary>
-    private MavCommander RequireCommander()
+    /// <summary>
+    /// Gets the commander for a vehicle command, throwing as the built-in commands do when the
+    /// controller is disposed or not yet started. For derived controllers' own commands.
+    /// </summary>
+    /// <returns> The commander. </returns>
+    /// <exception cref="InvalidOperationException"> <see cref="StartAsync"/> has not succeeded. </exception>
+    /// <exception cref="ObjectDisposedException"> This controller has been disposed. </exception>
+    protected MavCommander RequireCommander()
     {
         RequireStarted();
         return Commander!;

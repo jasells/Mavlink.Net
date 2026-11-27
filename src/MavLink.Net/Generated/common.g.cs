@@ -13121,7 +13121,14 @@ public unsafe partial struct mavlink_landing_target_t : global::MavLink.Net.IMav
 
     /// <summary>Position fields (x, y, z, q, type) contain valid target position information (MAV_BOOL_TRUE). A value of MAV_BOOL_FALSE indicates the position information is invalid. Values not equal to 0 or 1 are invalid. (MAV_BOOL) Extension field: zero when the sender omits it.</summary>
     [global::MavLink.Net.MavlinkDescription("Position fields (x, y, z, q, type) contain valid target position information (MAV_BOOL_TRUE). A value of MAV_BOOL_FALSE indicates the position information is invalid. Values not equal to 0 or 1 are invalid.")]
-    public global::MavLink.Net.Dialects.Standard.MAV_BOOL position_valid;
+    public byte position_valid;
+
+    /// <summary>position_valid as <see cref="global::MavLink.Net.Dialects.Standard.MAV_BOOL"/>. The wire field is byte; setting a value that does not fit throws.</summary>
+    public global::MavLink.Net.Dialects.Standard.MAV_BOOL position_valid_enum
+    {
+        readonly get => (global::MavLink.Net.Dialects.Standard.MAV_BOOL)position_valid;
+        set => position_valid = checked((byte)value);
+    }
 }
 
 /// <summary>Status of geo-fencing. Sent in extended status stream when fencing enabled.</summary>
