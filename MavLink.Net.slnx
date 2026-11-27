@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MavLink.Net.CodeGen/MavLink.Net.CodeGen.csproj" />
+    <Project Path="src/MavLink.Net.Dialects.Development/MavLink.Net.Dialects.Development.csproj" />
     <Project Path="src/MavLink.Net/MavLink.Net.csproj" />
   </Folder>
   <Folder Name="/tests/">

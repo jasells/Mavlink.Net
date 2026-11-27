@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>MavLink.Net.Dialects.Development</RootNamespace>
+    <Description>The MAVLink development.xml dialect for MavLink.Net: messages and commands proposed for common.xml (work in progress upstream; may change). Used by PX4. Register with MavlinkRegistry.RegisterDialect(DevelopmentDialect.Instance).</Description>
+    <PackageTags>mavlink;dialect;development;px4</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MavLink.Net\MavLink.Net.csproj" />
+  </ItemGroup>
+
+  <!--
+    Generated/development.g.cs: development.xml only (Emit="root"). Its include, common.xml, is generated
+    by MavLink.Net, and typed fields refer to those types. See src/CodeGen.InRepo.props.
+  -->
+  <Import Project="..\CodeGen.InRepo.props" />
+
+  <ItemGroup>
+    <MavlinkDialect Include="$(MavlinkIncludePath)development.xml" Emit="root" />
+  </ItemGroup>
+
+  <Import Project="..\CodeGen.InRepo.targets" />
+
+</Project>

@@ -400,6 +400,19 @@ The task:
       - a derived controller exercising every hook (`OnStartedAsync` after start, `TransformUploadItem`, `OnMissionDownloaded`, `DescribeMode`, `OnDisposing` exactly once)
       - `OnStartedAsync` throwing propagates while the controller stays started
     - **Result: 290/290**, stable across 3 consecutive full runs. **These are the first tests of the mission protocol.** The existing upload/download/set-current code passed them unchanged.
+  - **Step 4 done (`MavLink.Net.Dialects.Development`):**
+    - The in-repo CodeGen wiring now lives in **`src/CodeGen.InRepo.props/.targets`**: generator and XML from `external/`, the task assembly from the task project's output, the out-of-proc task host, the task project reference, the registration hint off, and `NoWarn CS1591`. A dialect project imports the pair and adds `MavlinkDialect` items. Core uses it too, and is unchanged (same inputs hash, no regeneration).
+    - **New project** (net8.0, references core): `development.xml`, `Emit="root"`.
+      - Generated: 15 messages in `MavLink.Net.Dialects.Development`, plus its own `MAV_CMD` holding only development's entries.
+      - Typed fields from the include point at core's `MavLink.Net.Dialects.Common.*`, with no second copy of common. This is the first real use of the Phase 3 `--cs-namespace`/`Emit="root"` design outside core, and it worked first time.
+    - **`DevelopmentDialectTests` (6 tests):**
+      - namespace and only its own entries
+      - registers into a built-ins table under `Throw` with no conflicts and no aliases
+      - typed fields are core's types, and the assembly contains no `Common` namespace
+      - every struct unmanaged and exactly its wire size
+      - command enum holds only development's entries
+      - a message round-trips once registered
+    - **Result: 296/296.** The solution builds with 0 warnings (except NU1900) with Python unavailable.
 
 | Project | Contents |
 |---|---|
