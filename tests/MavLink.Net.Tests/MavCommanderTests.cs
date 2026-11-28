@@ -375,6 +375,16 @@ public class MavCommanderTests
             TestContext.Current.CancellationToken);
 
         result.Result.ShouldBeNull("the vehicle never answers, so a timeout is the expected outcome");
+
+        // The sends are synchronous but delivery is not: with a 1ms budget the call returns before the
+        // vehicle's receive loop has necessarily run. Wait for arrival rather than asserting the instant
+        // the call lands -- which passed locally and failed on a slower CI runner.
+        var deadline = DateTime.UtcNow + Loopback.ArrivalBudget;
+        while (vehicle.CommandsReceived < vehicle.Commander.Attempts && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
         vehicle.CommandsReceived.ShouldBe(vehicle.Commander.Attempts,
                                           "a usable timeout must still transmit every attempt");
     }
