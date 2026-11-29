@@ -99,8 +99,19 @@ public sealed class ArduPilotControllerTests
     [InlineData(MAV_TYPE.QUADROTOR, ArduPilotFirmware.Copter)]
     [InlineData(MAV_TYPE.HELICOPTER, ArduPilotFirmware.Copter)]
     [InlineData(MAV_TYPE.HEXAROTOR, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.OCTOROTOR, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.TRICOPTER, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.COAXIAL, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.DODECAROTOR, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.DECAROTOR, ArduPilotFirmware.Copter)]
+    [InlineData(MAV_TYPE.GENERIC_MULTIROTOR, ArduPilotFirmware.Copter)]
     [InlineData(MAV_TYPE.FIXED_WING, ArduPilotFirmware.Plane)]
     [InlineData(MAV_TYPE.VTOL_TAILSITTER, ArduPilotFirmware.Plane)]
+    [InlineData(MAV_TYPE.VTOL_TAILSITTER_DUOROTOR, ArduPilotFirmware.Plane)]
+    [InlineData(MAV_TYPE.VTOL_TAILSITTER_QUADROTOR, ArduPilotFirmware.Plane)]
+    [InlineData(MAV_TYPE.VTOL_TILTROTOR, ArduPilotFirmware.Plane)]
+    [InlineData(MAV_TYPE.VTOL_FIXEDROTOR, ArduPilotFirmware.Plane)]
+    [InlineData(MAV_TYPE.VTOL_TILTWING, ArduPilotFirmware.Plane)]
     [InlineData(MAV_TYPE.GROUND_ROVER, ArduPilotFirmware.Rover)]
     [InlineData(MAV_TYPE.SURFACE_BOAT, ArduPilotFirmware.Rover)]
     [InlineData(MAV_TYPE.SUBMARINE, ArduPilotFirmware.Sub)]
@@ -115,6 +126,64 @@ public sealed class ArduPilotControllerTests
         ArduPilotController.ModeName(ArduPilotFirmware.Copter, 999).ShouldBe("UNKNOWN(999)");
         ArduPilotController.ModeName(ArduPilotFirmware.Unknown, 3).ShouldBe("UNKNOWN(3)");
         ArduPilotController.ModeName(ArduPilotFirmware.Rover, uint.MaxValue).ShouldBe($"UNKNOWN({uint.MaxValue})");
+    }
+
+    /// <summary>
+    /// Every mode in each firmware's table is named from that table, and a gap in a table -- a number
+    /// the firmware does not define -- is shown rather than borrowed from another firmware's table.
+    /// </summary>
+    [Theory]
+    [InlineData(ArduPilotFirmware.Copter, typeof(Apm.COPTER_MODE), 999u)]
+    [InlineData(ArduPilotFirmware.Plane, typeof(Apm.PLANE_MODE), 999u)]
+    [InlineData(ArduPilotFirmware.Rover, typeof(Apm.ROVER_MODE), 2u)]      // Rover has no mode 2
+    [InlineData(ArduPilotFirmware.Sub, typeof(Apm.SUB_MODE), 5u)]          // nor Sub mode 5
+    [InlineData(ArduPilotFirmware.Tracker, typeof(Apm.TRACKER_MODE), 5u)]  // nor Tracker mode 5
+    public void ModeName_NamesEveryModeInTheFirmwaresTable(ArduPilotFirmware firmware, Type table, uint undefined)
+    {
+        foreach (object mode in Enum.GetValues(table))
+        {
+            uint number = Convert.ToUInt32(mode, System.Globalization.CultureInfo.InvariantCulture);
+            ArduPilotController.ModeName(firmware, number).ShouldBe(mode.ToString(), $"{firmware} mode {number}");
+        }
+
+        Enum.IsDefined(table, Convert.ChangeType(undefined, Enum.GetUnderlyingType(table), System.Globalization.CultureInfo.InvariantCulture))
+            .ShouldBeFalse("the test needs a number the table does not define");
+        ArduPilotController.ModeName(firmware, undefined).ShouldBe($"UNKNOWN({undefined})");
+    }
+
+    /// <summary>
+    /// Each typed overload sends DO_SET_MODE with its mode's number. The overloads exist so a caller
+    /// cannot pass a Copter number to a Plane by accident, so each is checked with a mode whose number
+    /// differs from the others.
+    /// </summary>
+    [Fact]
+    public async Task SetModeAsync_EveryTypedOverload_SendsItsModeNumber()
+    {
+        await using var session = await StartAsync(BasePort + 6);
+        var mav = (ArduPilotController)session.Mav;
+
+        async Task Expect(Task<CommandOutcome> setting, int number)
+        {
+            (await setting).Result.ShouldBe(MAV_RESULT.ACCEPTED);
+            var sent = session.Vehicle.LastCommand.ShouldNotBeNull();
+            sent.command.ShouldBe(MAV_CMD.DO_SET_MODE);
+            sent.param1.ShouldBe((float)MAV_MODE_FLAG.CUSTOM_MODE_ENABLED);
+            sent.param2.ShouldBe((float)number);
+        }
+
+        await Expect(mav.SetModeAsync(Apm.PLANE_MODE.FLY_BY_WIRE_A, cancellationToken: Ct), (int)Apm.PLANE_MODE.FLY_BY_WIRE_A);
+        await Expect(mav.SetModeAsync(Apm.ROVER_MODE.HOLD, cancellationToken: Ct), (int)Apm.ROVER_MODE.HOLD);
+        await Expect(mav.SetModeAsync(Apm.SUB_MODE.SURFACE, cancellationToken: Ct), (int)Apm.SUB_MODE.SURFACE);
+        await Expect(mav.SetModeAsync(Apm.TRACKER_MODE.AUTO, cancellationToken: Ct), (int)Apm.TRACKER_MODE.AUTO);
+        await Expect(mav.SetModeAsync(7u, cancellationToken: Ct), 7);
+    }
+
+    [Fact]
+    public void Firmware_BeforeStart_IsUnknown()
+    {
+        using var mav = new ArduPilotController(BasePort + 7);
+
+        mav.Firmware.ShouldBe(ArduPilotFirmware.Unknown);
     }
 
     // ---- missions ----------------------------------------------------------------------------------
