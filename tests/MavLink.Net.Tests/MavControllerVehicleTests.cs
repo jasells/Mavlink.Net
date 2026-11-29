@@ -319,12 +319,13 @@ public sealed class MavControllerVehicleTests
     [Fact]
     public async Task DownloadMission_ItemNeverArrives_ReturnsNull()
     {
-        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 32, attempts: 2, ackTimeout: SilentWait);
+        // The upload expects replies, so it keeps the default budget; only the stalled download is short.
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 32, attempts: 2);
         var (mav, vehicle) = (session.Mav, session.Vehicle);
         (await mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct)).Accepted.ShouldBeTrue();
         vehicle.IgnoreMissionItemRequests = true;
 
-        (await mav.DownloadMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+        (await mav.DownloadMissionAsync(SilentWait, Ct)).ShouldBeNull();
 
         await Task.Delay(Loopback.NegativeWait, Ct);
         vehicle.MissionAcksReceived.ShouldBe(0);
@@ -333,12 +334,13 @@ public sealed class MavControllerVehicleTests
     [Fact]
     public async Task ClearMission_NoAck_ReturnsNull()
     {
-        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 33, attempts: 2, ackTimeout: SilentWait);
+        // The upload expects replies, so it keeps the default budget; only the unanswered clear is short.
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 33, attempts: 2);
         var (mav, vehicle) = (session.Mav, session.Vehicle);
         (await mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct)).Accepted.ShouldBeTrue();
         vehicle.IgnoreMissionMessages = true;
 
-        (await mav.ClearMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+        (await mav.ClearMissionAsync(SilentWait, Ct)).ShouldBeNull();
 
         vehicle.MissionClearsReceived.ShouldBe(2, "MISSION_CLEAR_ALL is retried once per attempt");
         vehicle.Mission.Count.ShouldBe(3);
@@ -406,9 +408,9 @@ public sealed class MavControllerVehicleTests
     [Fact]
     public async Task LoadAllParameters_RequestsMissingIndicesByIndex()
     {
+        // Default ack budget: the by-index re-requests are expected to be answered.
         await using var session = await FakeVehicle.StartControllerAsync(
             BasePort + 22,
-            ackTimeout: TimeSpan.FromMilliseconds(250),
             configure: v =>
             {
                 // Five parameters; ordinal order fixes the indices: PARAM_A=0 ... PARAM_D=3, SENS_BARO_QNH=4.
@@ -420,9 +422,10 @@ public sealed class MavControllerVehicleTests
             });
         var (mav, vehicle) = (session.Mav, session.Vehicle);
 
-        // The list phase cannot complete with two indices missing, so its deadline decides when the
-        // re-requests start. Short, to keep the test quick.
-        var loaded = await mav.LoadAllParametersAsync(TimeSpan.FromMilliseconds(300), Ct);
+        // The list phase cannot complete with two indices missing, so it always runs to this deadline,
+        // and only then do the re-requests start. It must be long enough for the three replies that
+        // were sent to arrive -- any that miss it are re-requested too, and the count below is off.
+        var loaded = await mav.LoadAllParametersAsync(TimeSpan.FromSeconds(1), Ct);
 
         loaded.Keys.ShouldBe(["PARAM_A", "PARAM_B", "PARAM_C", "PARAM_D", FakeVehicle.QnhParameter], ignoreOrder: true);
         loaded["PARAM_B"].Value.ShouldBe(2f);

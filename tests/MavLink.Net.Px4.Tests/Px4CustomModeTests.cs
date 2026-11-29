@@ -25,8 +25,11 @@ public sealed class Px4CustomModeTests
 
         await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
 
+        // A ceiling for an ack that is expected on the first attempt. The vehicle's per-attempt default
+        // once proved too short on a loaded CI agent: all three attempts missed and Result was null.
         var result = await vehicle.Commander.SendSetCustomModeAsync(
             Px4CustomMode.Manual,
+            timeout: TimeSpan.FromSeconds(2),
             cancellationToken: TestContext.Current.CancellationToken);
 
         result.Result.ShouldBe(MAV_RESULT.ACCEPTED);

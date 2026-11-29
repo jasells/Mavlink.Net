@@ -66,10 +66,17 @@ public sealed class FakeVehicle : IAsyncDisposable
     public const float DefaultQnhHpa = 1013.25f;
 
     /// <summary>
-    /// Default per-attempt ack budget for an owned <see cref="Commander"/>. Loopback is immediate, so
-    /// this only has to outlast scheduling jitter.
+    /// Default per-attempt ack budget for an owned <see cref="Commander"/>.
     /// </summary>
-    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMilliseconds(75);
+    /// <remarks>
+    /// Loopback is immediate, but the vehicle's receive loop and the listener's parser thread both have
+    /// to be scheduled before an ack is seen, and a loaded CI agent can take far longer than a
+    /// workstation to do that. At 75ms, an ack that should have arrived on the first attempt sometimes
+    /// missed all three (CI, Windows). A ceiling, not a cost, for a vehicle that answers: the wait ends
+    /// when the ack lands. Tests that expect silence should pass their own short timeout rather than
+    /// pay this per attempt.
+    /// </remarks>
+    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMilliseconds(250);
 
     /// <summary>The component the vehicle speaks as. PX4 answers on the autopilot component.</summary>
     public const byte VehicleComponent = (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1;
@@ -159,7 +166,10 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// addresses the system it discovered rather than a hardcoded one.
     /// </param>
     /// <param name="attempts"> The controller's <see cref="MavController.Attempts"/>. </param>
-    /// <param name="ackTimeout"> The controller's per-attempt <see cref="MavController.AckTimeout"/>. </param>
+    /// <param name="ackTimeout">
+    /// The controller's per-attempt <see cref="MavController.AckTimeout"/>. Default 500ms: a ceiling for
+    /// replies that are expected. A test that waits out silence should pass a short timeout to that call.
+    /// </param>
     /// <param name="create">
     /// Builds the controller, e.g. a derived one; given the port and the default settings to apply.
     /// Null builds a plain <see cref="MavController"/>.
@@ -173,7 +183,8 @@ public sealed class FakeVehicle : IAsyncDisposable
                                                                       Func<int, TimeSpan, int, MavController>? create = null,
                                                                       Action<FakeVehicle>? configure = null)
     {
-        var timeout = ackTimeout ?? TimeSpan.FromMilliseconds(250);
+        // Generous for the same reason as DefaultAttemptTimeout; tests of silence pass a short one.
+        var timeout = ackTimeout ?? TimeSpan.FromMilliseconds(500);
         var mav = create?.Invoke(port, timeout, attempts) ?? new MavController(port)
         {
             SendHeartbeat = false,

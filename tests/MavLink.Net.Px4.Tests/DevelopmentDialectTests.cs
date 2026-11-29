@@ -63,6 +63,18 @@ public sealed class DevelopmentDialectTests
         }
     }
 
+    /// <summary>
+    /// Every generated accessor reads and writes exactly its own field. See <see cref="GeneratedAccessors"/>.
+    /// </summary>
+    [Fact]
+    public void EveryAccessor_ReadsAndWritesExactlyItsOwnField()
+    {
+        var report = GeneratedAccessors.Check(Dialect);
+
+        report.Failures.ShouldBeEmpty();
+        report.Checked.ShouldBeGreaterThan(0, "development has array and text fields to check");
+    }
+
     [Fact]
     public void CommandEnum_HoldsOnlyDevelopmentEntries()
     {

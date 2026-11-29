@@ -74,6 +74,25 @@ public sealed class ArduPilotDialectTests
         }
     }
 
+    /// <summary>
+    /// Every generated accessor reads and writes exactly its own field. See <see cref="GeneratedAccessors"/>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ExpectedDialects))]
+    public void EveryAccessor_ReadsAndWritesExactlyItsOwnField(string name, int messages)
+    {
+        _ = messages;
+        var report = GeneratedAccessors.Check(Dialect(name));
+
+        report.Failures.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AccessorCheck_CoversTheArduPilotDialects()
+    {
+        ArduPilotController.Dialects.Sum(d => GeneratedAccessors.Check(d).Checked).ShouldBeGreaterThan(10);
+    }
+
     [Fact]
     public void CommandEnum_HoldsOnlyArdupilotmegaEntries()
     {

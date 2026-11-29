@@ -381,10 +381,11 @@ public class MavlinkControllerTests
     /// How long the pinned subscriber holds the listener's receive loop open.
     /// </summary>
     /// <remarks>
-    /// Long enough for a 40ms heartbeat to tick several times inside the window, short enough not to
-    /// stretch the suite. Bounded rather than released by the test so a regression cannot hang the run.
+    /// The test samples the heartbeat count halfway through, so each half must be long enough for a
+    /// 40ms heartbeat to tick several times even on a loaded agent. Bounded rather than released by the
+    /// test so a regression cannot hang the run.
     /// </remarks>
-    private static readonly TimeSpan PinDuration = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan PinDuration = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// The reason this type exists: the commander stops before the listener it sends on closes.
@@ -401,9 +402,17 @@ public class MavlinkControllerTests
     /// So the window is widened deterministically instead. A <c>PacketRx</c> subscriber runs inline on
     /// the receive thread -- that is its documented contract -- so a handler that blocks holds the
     /// loop open, and the listener's teardown cannot get past joining it. Disposing the listener then
-    /// takes <see cref="PinDuration"/> rather than microseconds, which is ten heartbeat periods. In the
+    /// takes <see cref="PinDuration"/> rather than microseconds, which is many heartbeat periods. In the
     /// correct order the heartbeat is already stopped before any of that starts, so no tick can reach
     /// the closing socket; reversed, every tick in the window does.
+    /// </para>
+    /// <para>
+    /// The count is sampled halfway through the pinned window, while Dispose is still running, and
+    /// compared with the count once it returns. An earlier version took the count just before calling
+    /// Dispose, which failed on CI: a tick landing between that read and the heartbeat stopping is
+    /// legitimate -- the listener is still fully open then -- but it looked like a send after Dispose.
+    /// Sampling inside the window ignores everything before Dispose starts and still catches the
+    /// reversed order, which keeps ticking through the second half.
     /// </para>
     /// </remarks>
     [Fact]
@@ -424,12 +433,17 @@ public class MavlinkControllerTests
         heartbeat.Sent.ShouldBeGreaterThan(0, "the GCS heartbeat never got going");
         heartbeat.Failures.ShouldBe(0, "a send failed before teardown even started");
 
-        // Pin the receive loop so the listener cannot finish disposing quickly.
+        // Pin the receive loop so the listener cannot finish disposing quickly. Only the first packet
+        // pins; the time it started anchors the mid-window sample below.
         using var pinned = new ManualResetEventSlim(false);
+        long pinStarted = 0;
         using var pin = mav.Listener.PacketRx.Subscribe(_ =>
         {
-            pinned.Set();
-            Thread.Sleep(PinDuration);
+            if (Interlocked.CompareExchange(ref pinStarted, Environment.TickCount64, 0) == 0)
+            {
+                pinned.Set();
+                Thread.Sleep(PinDuration);
+            }
         });
 
         var pinDeadline = DateTime.UtcNow + ArrivalBudget;
@@ -441,11 +455,23 @@ public class MavlinkControllerTests
 
         pinned.IsSet.ShouldBeTrue("the receive loop never entered the pinned handler");
 
-        int sentAtDispose = heartbeat.Sent;
+        // Dispose on another thread, so the count can be read while it is still running.
+        var disposing = Task.Run(mav.Dispose, TestContext.Current.CancellationToken);
 
-        mav.Dispose();
+        var midWindow = TimeSpan.FromMilliseconds(Interlocked.Read(ref pinStarted) + (long)(PinDuration / 2).TotalMilliseconds
+                                                  - Environment.TickCount64);
+        if (midWindow > TimeSpan.Zero)
+        {
+            await Task.Delay(midWindow, TestContext.Current.CancellationToken);
+        }
 
-        heartbeat.Sent.ShouldBe(sentAtDispose, "a heartbeat was sent after Dispose returned");
+        disposing.IsCompleted.ShouldBeFalse("the pin should still be holding the listener's disposal open");
+        int sentMidDispose = heartbeat.Sent;
+
+        await disposing.WaitAsync(ArrivalBudget, TestContext.Current.CancellationToken);
+
+        heartbeat.Sent.ShouldBe(sentMidDispose,
+                                "a heartbeat was sent while the listener was closing, so the commander was stopped second");
         heartbeat.Failures.ShouldBe(
             0, "a heartbeat reached the listener while it was closing, so the commander was stopped second");
         mav.Listener.IsDisposed.ShouldBeTrue();

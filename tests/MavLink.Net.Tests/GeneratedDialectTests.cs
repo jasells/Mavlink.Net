@@ -76,6 +76,28 @@ public sealed class GeneratedDialectTests
         }
     }
 
+    // ---- accessors -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Every generated accessor -- array spans, text properties and their raw spans, checked enum views
+    /// -- reads and writes exactly its own field. See <see cref="GeneratedAccessors"/>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DialectNames))]
+    public void EveryAccessor_ReadsAndWritesExactlyItsOwnField(string dialect)
+    {
+        var report = GeneratedAccessors.Check(Dialect(dialect));
+
+        report.Failures.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AccessorCheck_CoversTheBuiltInDialects()
+    {
+        // Guards against the check above passing because it found nothing to check.
+        BuiltIns.Sum(d => GeneratedAccessors.Check(d).Checked).ShouldBeGreaterThan(50);
+    }
+
     // ---- registration ----------------------------------------------------------------------------
 
     [Fact]

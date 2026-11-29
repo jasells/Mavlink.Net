@@ -26,9 +26,10 @@ public class MavCommanderTests
 {
     private const int BasePort = 21050;
 
-    // Per attempt. Loopback is immediate, so this only has to outlast scheduling jitter -- and four
-    // of the six tests below deliberately burn two or three whole copies of it waiting for acks that
-    // never come, so it is the single biggest lever on this class's run time.
+    // Per attempt, for waits that are SUPPOSED to run out: a vehicle that never acks. Several tests
+    // burn two to four whole copies of it, so it is the biggest lever on this class's run time. Never
+    // use it where an ack is expected -- that is what AckedBudget, or the vehicle's own default
+    // (FakeVehicle.DefaultAttemptTimeout), is for. At 75ms an expected ack misses on a loaded CI agent.
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromMilliseconds(75);
 
     // For tests that expect the ack on the FIRST attempt and then assert nothing was resent. A ceiling,
@@ -82,10 +83,20 @@ public class MavCommanderTests
         {
             await vehicle.ReadyAsync(TestContext.Current.CancellationToken);
 
+            // Acked first time: a generous ceiling. Never acked: short, since every attempt runs out.
+            // Acked after drops: the vehicle's default, because the attempt that is finally acked has
+            // to see its ack inside the same per-attempt budget the dropped ones ran out.
+            TimeSpan? timeout = dropFirst switch
+            {
+                0 => AckedBudget,
+                int.MaxValue => AttemptTimeout,
+                _ => null,
+            };
+
             var result = await vehicle.Commander.SendCommandAsync(
                 MAV_CMD.REQUEST_MESSAGE,
                 new mavlink_command_long_t { param1 = mavlink_system_time_t.MsgId },
-                dropFirst == 0 ? AckedBudget : null, // null: the vehicle's short default, for tests that burn attempts
+                timeout,
                 TestContext.Current.CancellationToken);
 
             return new Exchange(vehicle, result);
@@ -216,7 +227,7 @@ public class MavCommanderTests
 
         // A lower bound, not a window: the two dropped attempts each had to wait out a whole budget,
         // so Elapsed cannot be one attempt's worth. Asserting a ceiling would just be timing-flaky.
-        resent.Result.Elapsed.ShouldBeGreaterThan(AttemptTimeout,
+        resent.Result.Elapsed.ShouldBeGreaterThan(FakeVehicle.DefaultAttemptTimeout,
                                                   "Elapsed should span every attempt, not just the acked one");
     }
 
@@ -290,7 +301,8 @@ public class MavCommanderTests
         var result = await vehicle.Commander.SendCommandAsync(
             MAV_CMD.REQUEST_MESSAGE,
             new mavlink_command_long_t { param1 = mavlink_system_time_t.MsgId },
-            cancellationToken: TestContext.Current.CancellationToken);
+            AttemptTimeout, // every attempt is meant to run out
+            TestContext.Current.CancellationToken);
 
         result.Result.ShouldBeNull("an ack naming a different command must not satisfy this wait");
     }
@@ -557,15 +569,13 @@ public class MavCommanderTests
         using var second = new MavCommander(vehicle.Listener,
                                             targetSystem: 1,
                                             targetComponent: (byte)MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1,
-                                            sendHeartbeat: false)
-        {
-            DefaultTimeout = AttemptTimeout,
-        };
+                                            sendHeartbeat: false);
 
         var result = await second.SendCommandAsync(
             MAV_CMD.REQUEST_MESSAGE,
             new mavlink_command_long_t { param1 = mavlink_system_time_t.MsgId },
-            cancellationToken: TestContext.Current.CancellationToken);
+            AckedBudget, // an ack is expected
+            TestContext.Current.CancellationToken);
 
         result.Result.ShouldBe(MAV_RESULT.ACCEPTED, "disposing the commander must not close the listener");
     }
