@@ -93,6 +93,7 @@ public sealed class FakeVehicle : IAsyncDisposable
     private int _missionAcksReceived;
     private int _disposed;
     private int _missionClearsReceived;
+    private int _missionCountsReceived;
 
     // Mission state, guarded by _gate. The upload fields track one transfer in progress.
     private readonly List<mavlink_mission_item_int_t> _mission = [];
@@ -315,8 +316,45 @@ public sealed class FakeVehicle : IAsyncDisposable
     /// <summary>Gets or sets how many MISSION_ITEM_INT frames to ignore during an upload, to force the GCS to resend.</summary>
     public int DropMissionItems { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether the vehicle ignores every mission message from the GCS -- MISSION_COUNT,
+    /// MISSION_REQUEST_LIST, MISSION_REQUEST_INT and MISSION_CLEAR_ALL -- as if the link were down in
+    /// one direction. They are still counted.
+    /// </summary>
+    public bool IgnoreMissionMessages { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a download stalls after the count: MISSION_REQUEST_LIST is answered, but
+    /// MISSION_REQUEST_INT never is.
+    /// </summary>
+    public bool IgnoreMissionItemRequests { get; set; }
+
+    /// <summary>
+    /// Gets or sets the seq the vehicle asks for first when an upload starts, instead of 0. A seq at or
+    /// beyond the offered count models a vehicle that disagrees with the GCS about the count.
+    /// </summary>
+    public ushort? FirstMissionRequestSeq { get; set; }
+
+    /// <summary>
+    /// Gets or sets the target_system put in mission replies, instead of the GCS that asked: replies
+    /// meant for another ground station on the same link.
+    /// </summary>
+    public byte? MissionReplyTargetSystem { get; set; }
+
+    /// <summary>
+    /// Gets or sets the mission_type put in mission replies. Default MISSION; FENCE or RALLY models
+    /// traffic from a different mission transfer on the same link.
+    /// </summary>
+    public MAV_MISSION_TYPE MissionReplyType { get; set; } = MAV_MISSION_TYPE.MISSION;
+
     /// <summary>Gets the number of MISSION_ACK frames the GCS sent (it acks the end of a download).</summary>
     public int MissionAcksReceived => Volatile.Read(ref _missionAcksReceived);
+
+    /// <summary>Gets the result in the last MISSION_ACK the GCS sent, or null if it has sent none.</summary>
+    public MAV_MISSION_RESULT? LastMissionAckResult { get; private set; }
+
+    /// <summary>Gets the number of MISSION_COUNT frames received (mission_type MISSION), answered or not.</summary>
+    public int MissionCountsReceived => Volatile.Read(ref _missionCountsReceived);
 
     /// <summary>Gets the number of MISSION_CLEAR_ALL received.</summary>
     public int MissionClearsReceived => Volatile.Read(ref _missionClearsReceived);
@@ -588,6 +626,12 @@ public sealed class FakeVehicle : IAsyncDisposable
                         break;
                     }
 
+                    Interlocked.Increment(ref _missionCountsReceived);
+                    if (IgnoreMissionMessages)
+                    {
+                        break;
+                    }
+
                     bool empty;
                     lock (_gate)
                     {
@@ -603,7 +647,7 @@ public sealed class FakeVehicle : IAsyncDisposable
 
                     await (empty
                         ? SendAsync(MissionAck(frame.SystemId, MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED), replyTo, token)
-                        : SendAsync(MissionRequest(frame.SystemId, 0), replyTo, token));
+                        : SendAsync(MissionRequest(frame.SystemId, FirstMissionRequestSeq ?? 0), replyTo, token));
                     break;
                 }
 
@@ -658,7 +702,8 @@ public sealed class FakeVehicle : IAsyncDisposable
 
             case CommonMessageId.MISSION_REQUEST_LIST:
                 {
-                    if (frame.Payload<mavlink_mission_request_list_t>().mission_type != MAV_MISSION_TYPE.MISSION)
+                    if (frame.Payload<mavlink_mission_request_list_t>().mission_type != MAV_MISSION_TYPE.MISSION
+                        || IgnoreMissionMessages)
                     {
                         break;
                     }
@@ -671,16 +716,21 @@ public sealed class FakeVehicle : IAsyncDisposable
 
                     await SendAsync(Frames.Encode(new mavlink_mission_count_t
                     {
-                        target_system = frame.SystemId,
+                        target_system = MissionReplyTarget(frame.SystemId),
                         target_component = frame.ComponentId,
                         count = (ushort)count,
-                        mission_type = MAV_MISSION_TYPE.MISSION,
+                        mission_type = MissionReplyType,
                     }, SystemId, VehicleComponent), replyTo, token);
                     break;
                 }
 
             case CommonMessageId.MISSION_REQUEST_INT:
                 {
+                    if (IgnoreMissionMessages || IgnoreMissionItemRequests)
+                    {
+                        break;
+                    }
+
                     var request = frame.Payload<mavlink_mission_request_int_t>();
                     mavlink_mission_item_int_t? item = null;
                     lock (_gate)
@@ -693,8 +743,9 @@ public sealed class FakeVehicle : IAsyncDisposable
 
                     if (item is { } found)
                     {
-                        found.target_system = frame.SystemId;
+                        found.target_system = MissionReplyTarget(frame.SystemId);
                         found.target_component = frame.ComponentId;
+                        found.mission_type = MissionReplyType;
                         await SendAsync(Frames.Encode(found, SystemId, VehicleComponent), replyTo, token);
                     }
 
@@ -702,6 +753,7 @@ public sealed class FakeVehicle : IAsyncDisposable
                 }
 
             case CommonMessageId.MISSION_ACK:
+                LastMissionAckResult = frame.Payload<mavlink_mission_ack_t>().type;
                 Interlocked.Increment(ref _missionAcksReceived);
                 break;
 
@@ -713,6 +765,11 @@ public sealed class FakeVehicle : IAsyncDisposable
                     }
 
                     Interlocked.Increment(ref _missionClearsReceived);
+                    if (IgnoreMissionMessages)
+                    {
+                        break;
+                    }
+
                     lock (_gate)
                     {
                         _mission.Clear();
@@ -745,13 +802,16 @@ public sealed class FakeVehicle : IAsyncDisposable
     private Task SendAsync(byte[] frame, IPEndPoint to, CancellationToken token)
         => _socket.SendAsync(frame, to, token).AsTask();
 
+    // Who a mission reply is addressed to: the GCS that asked, unless MissionReplyTargetSystem says otherwise.
+    private byte MissionReplyTarget(byte gcsSystem) => MissionReplyTargetSystem ?? gcsSystem;
+
     private byte[] MissionAck(byte gcsSystem, MAV_MISSION_RESULT result)
         => Frames.Encode(new mavlink_mission_ack_t
         {
-            target_system = gcsSystem,
+            target_system = MissionReplyTarget(gcsSystem),
             target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
             type = result,
-            mission_type = MAV_MISSION_TYPE.MISSION,
+            mission_type = MissionReplyType,
         }, SystemId, VehicleComponent);
 
     private byte[] MissionRequest(byte gcsSystem, ushort seq)
@@ -760,18 +820,18 @@ public sealed class FakeVehicle : IAsyncDisposable
         return UseLegacyMissionRequest
             ? Frames.Encode(new mavlink_mission_request_t
             {
-                target_system = gcsSystem,
+                target_system = MissionReplyTarget(gcsSystem),
                 target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
                 seq = seq,
-                mission_type = MAV_MISSION_TYPE.MISSION,
+                mission_type = MissionReplyType,
             }, SystemId, VehicleComponent)
 #pragma warning restore CS0618
             : Frames.Encode(new mavlink_mission_request_int_t
             {
-                target_system = gcsSystem,
+                target_system = MissionReplyTarget(gcsSystem),
                 target_component = (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER,
                 seq = seq,
-                mission_type = MAV_MISSION_TYPE.MISSION,
+                mission_type = MissionReplyType,
             }, SystemId, VehicleComponent);
     }
 

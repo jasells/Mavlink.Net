@@ -246,6 +246,157 @@ public sealed class MavControllerVehicleTests
         (await session.Mav.SetCurrentMissionItemAsync(5, cancellationToken: Ct)).ShouldBeFalse();
     }
 
+    // ---- mission: failures -------------------------------------------------------------------------
+
+    // Short enough that a test of silence is quick, long enough that loopback is never the bottleneck.
+    private static readonly TimeSpan SilentWait = TimeSpan.FromMilliseconds(100);
+
+    [Fact]
+    public async Task UploadMission_MoreItemsThanMavlinkCanCount_ThrowsBeforeSending()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 28);
+        var tooMany = Enumerable.Repeat(ThreeWaypoints[0], ushort.MaxValue + 1).ToArray();
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => session.Mav.UploadMissionAsync(tooMany, cancellationToken: Ct));
+
+        await Task.Delay(Loopback.NegativeWait, Ct);
+        session.Vehicle.MissionCountsReceived.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// Silence is retried by resending the last frame -- here always MISSION_COUNT, since nothing was
+    /// ever requested -- and after every attempt the outcome reports no ack rather than throwing.
+    /// </summary>
+    [Fact]
+    public async Task UploadMission_VehicleNeverAnswers_ReturnsNoAckAfterEveryAttempt()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + 29, attempts: 3, ackTimeout: SilentWait, configure: v => v.IgnoreMissionMessages = true);
+
+        var outcome = await session.Mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct);
+
+        outcome.Result.ShouldBeNull("no answer is not a refusal");
+        outcome.Accepted.ShouldBeFalse();
+        outcome.Sends.ShouldBe(3);
+        outcome.Resends.ShouldBe(2);
+        outcome.RequestedSeqs.ShouldBeEmpty();
+        await WaitUntil(() => session.Vehicle.MissionCountsReceived == 3);
+    }
+
+    /// <summary>
+    /// A request for a seq that was never offered means the two sides disagree about the count. The
+    /// upload stops, tells the vehicle why, and reports it.
+    /// </summary>
+    [Fact]
+    public async Task UploadMission_VehicleRequestsAnItemBeyondTheCount_AbortsWithInvalidSequence()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + 30, configure: v => v.FirstMissionRequestSeq = 3);
+        var vehicle = session.Vehicle;
+
+        var outcome = await session.Mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct);
+
+        outcome.Result.ShouldBe(MAV_MISSION_RESULT.MAV_MISSION_INVALID_SEQUENCE);
+        outcome.RequestedSeqs.ShouldBe([3]);
+        outcome.Sends.ShouldBe(1, "only MISSION_COUNT went out; no item was sent for seq 3");
+        await WaitUntil(() => vehicle.LastMissionAckResult == MAV_MISSION_RESULT.MAV_MISSION_INVALID_SEQUENCE);
+        vehicle.Mission.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DownloadMission_NoCount_ReturnsNull()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + 31, attempts: 2, ackTimeout: SilentWait, configure: v => v.IgnoreMissionMessages = true);
+
+        (await session.Mav.DownloadMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+
+        await Task.Delay(Loopback.NegativeWait, Ct);
+        session.Vehicle.MissionAcksReceived.ShouldBe(0, "there was no transfer to close");
+    }
+
+    /// <summary>A download that stalls part way returns null, not a partial mission, and is not acked as complete.</summary>
+    [Fact]
+    public async Task DownloadMission_ItemNeverArrives_ReturnsNull()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 32, attempts: 2, ackTimeout: SilentWait);
+        var (mav, vehicle) = (session.Mav, session.Vehicle);
+        (await mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct)).Accepted.ShouldBeTrue();
+        vehicle.IgnoreMissionItemRequests = true;
+
+        (await mav.DownloadMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+
+        await Task.Delay(Loopback.NegativeWait, Ct);
+        vehicle.MissionAcksReceived.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ClearMission_NoAck_ReturnsNull()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + 33, attempts: 2, ackTimeout: SilentWait);
+        var (mav, vehicle) = (session.Mav, session.Vehicle);
+        (await mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct)).Accepted.ShouldBeTrue();
+        vehicle.IgnoreMissionMessages = true;
+
+        (await mav.ClearMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+
+        vehicle.MissionClearsReceived.ShouldBe(2, "MISSION_CLEAR_ALL is retried once per attempt");
+        vehicle.Mission.Count.ShouldBe(3);
+    }
+
+    /// <summary>
+    /// Mission traffic on a shared link is matched on who it is for and which transfer it belongs to.
+    /// A reply addressed to another ground station, or one from a fence or rally transfer, must not be
+    /// taken as an answer -- not as an item request, an ack, or a count -- so each operation goes
+    /// unanswered here even though the vehicle replies to every one.
+    /// </summary>
+    /// <param name="otherGcs"> Address replies to another system; otherwise mark them as a FENCE transfer. </param>
+    /// <param name="legacyRequests"> Ask for items with the deprecated MISSION_REQUEST. </param>
+    /// <param name="portOffset"> Keeps each case on its own port. </param>
+    [Theory]
+    [InlineData(true, false, 34)]
+    [InlineData(false, false, 35)]
+    [InlineData(true, true, 36)]
+    [InlineData(false, true, 37)]
+    public async Task MissionReplies_ForAnotherGcsOrMissionType_AreIgnored(bool otherGcs, bool legacyRequests, int portOffset)
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + portOffset,
+            attempts: 1,
+            ackTimeout: SilentWait,
+            configure: v =>
+            {
+                v.UseLegacyMissionRequest = legacyRequests;
+                if (otherGcs)
+                {
+                    v.MissionReplyTargetSystem = 200;
+                }
+                else
+                {
+                    v.MissionReplyType = MAV_MISSION_TYPE.FENCE;
+                }
+            });
+        var (mav, vehicle) = (session.Mav, session.Vehicle);
+        vehicle.SetMission(ThreeWaypoints.Select(w => w.ToWire(1, 1)));   // so a download has something to offer
+
+        // The item request is not answered. Result alone would not show that: answering the requests
+        // and then ignoring the (equally misaddressed) final ack also ends in null. So check that no
+        // request was taken and no item was sent -- only MISSION_COUNT.
+        var upload = await mav.UploadMissionAsync(ThreeWaypoints, cancellationToken: Ct);
+        upload.Result.ShouldBeNull();
+        upload.RequestedSeqs.ShouldBeEmpty();
+        upload.Sends.ShouldBe(1);
+
+        // ...nor the ack an empty upload gets straight away...
+        (await mav.UploadMissionAsync([], cancellationToken: Ct)).Result.ShouldBeNull();
+        // ...nor the count that starts a download...
+        (await mav.DownloadMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+        // ...nor the ack to a clear.
+        (await mav.ClearMissionAsync(cancellationToken: Ct)).ShouldBeNull();
+
+        vehicle.MissionCountsReceived.ShouldBe(2, "the vehicle did hear both uploads, and replied to them");
+    }
+
     // ---- parameters --------------------------------------------------------------------------------
 
     /// <summary>
