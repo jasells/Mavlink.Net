@@ -105,7 +105,7 @@ public struct ActuatorControlTargetView
     // -- and the zero section leads with a space so an unsigned zero is still as wide as a signed
     // value. Without that third section zero would print as "+0.000", which reads as a commanded
     // deflection rather than the absence of one.
-    private const string AxisFormat = "+0.00;-0.00; 0.00";
+    private const string AxisFormat = "+0.000;-0.000; 0.000";
 
     // Computed rather than written as a literal so that naming a third group cannot silently break
     // the alignment this type promises. Runs once.

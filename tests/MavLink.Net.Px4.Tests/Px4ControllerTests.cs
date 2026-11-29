@@ -105,6 +105,17 @@ public sealed class Px4ControllerTests
 
         value.Name.ShouldBe(expected);
         Px4Mode.FromCustomMode(value.CustomMode).ShouldBe(value);
+
+        // ToString is the name, so a mode reads the same in a log line as in QGroundControl -- not the
+        // record's default "Px4Mode { MainMode = 4, SubMode = 3 }".
+        $"{value}".ShouldBe(expected);
+    }
+
+    [Fact]
+    public void ToString_OfAnUnnamedMode_ShowsTheNumbersRatherThanGuessing()
+    {
+        new Px4Mode(11).ToString().ShouldBe("UNKNOWN(11)");
+        new Px4Mode(Px4CustomMode.Auto, 10).ToString().ShouldBe("AUTO.UNKNOWN(10)");
     }
 
     [Fact]
