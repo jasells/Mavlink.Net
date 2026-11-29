@@ -2,8 +2,24 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: 0203e588ee6de70999fe3cb51ab70650d7e30f92a4b1c2c42824528f06298863
-// output: development.g.cs
+// inputs-hash: 15c60b7c5551efa300fcfd5d46e3ae62a83c84cf8855e1e36758f0f92ab42c59
+// output: development/DevelopmentDialect.g.cs
+// output: development/Enums.g.cs
+// output: development/mavlink_battery_status_v2_t.g.cs
+// output: development/mavlink_control_status_t.g.cs
+// output: development/mavlink_distance_sensor_info_t.g.cs
+// output: development/mavlink_distance_sensor_v2_t.g.cs
+// output: development/mavlink_efi_performance_t.g.cs
+// output: development/mavlink_esc_eeprom_t.g.cs
+// output: development/mavlink_estimator_sensor_fusion_status_t.g.cs
+// output: development/mavlink_gnss_integrity_t.g.cs
+// output: development/mavlink_manual_input_status_t.g.cs
+// output: development/mavlink_ranging_beacon_t.g.cs
+// output: development/mavlink_rc_channels_override_v2_t.g.cs
+// output: development/mavlink_set_velocity_limits_t.g.cs
+// output: development/mavlink_target_absolute_t.g.cs
+// output: development/mavlink_target_relative_t.g.cs
+// output: development/mavlink_velocity_limits_t.g.cs
 
 namespace MavLink.Net.Dialects.Development;
 
@@ -11,10 +27,10 @@ namespace MavLink.Net.Dialects.Development;
 internal static class MavlinkBuildInfo
 {
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "0203e588ee6de70999fe3cb51ab70650d7e30f92a4b1c2c42824528f06298863";
+    public const string InputsHash = "15c60b7c5551efa300fcfd5d46e3ae62a83c84cf8855e1e36758f0f92ab42c59";
 
     /// <summary>Hash over the generator's own files.</summary>
-    public const string GeneratorHash = "5615820adaa92d686eb7d465235f7f1c62d55f4bdb23c276a5fadeb175cd22c3";
+    public const string GeneratorHash = "90170bf959f6f4bd6d1be9514792379ab4036289e2c73b7b9481b5db850d0bb8";
 
     /// <summary>SHA-256 of each input XML file, LF-normalised, by file name.</summary>
     public static readonly global::System.Collections.Generic.IReadOnlyDictionary<string, string> XmlHashes =

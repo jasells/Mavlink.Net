@@ -151,10 +151,10 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
 
         if (previous is not null
             && previous.InputsHash == inputsHash
-            && previous.Outputs.All(o => File.Exists(Path.Combine(generatedDir, o))))
+            && previous.Outputs.All(o => File.Exists(FromManifestPath(generatedDir, o))))
         {
             Log.LogMessage(MessageImportance.Low, "MAVLink dialect code is up to date ({0}).", inputsHash.Substring(0, 12));
-            GeneratedFiles = [.. previous.Outputs.Select(o => Item(Path.Combine(generatedDir, o))), Item(buildInfoPath)];
+            GeneratedFiles = [.. previous.Outputs.Select(o => Item(FromManifestPath(generatedDir, o))), Item(buildInfoPath)];
             return;
         }
 
@@ -167,14 +167,15 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
 
         Log.LogMessage(MessageImportance.High, "Regenerating MAVLink dialect code with {0} ({1}).", python, previous is null ? "no manifest" : "inputs changed");
 
+        // Keyed by path relative to the generated folder, '/'-separated (e.g. common/mavlink_heartbeat_t.g.cs),
+        // so the manifest reads the same whichever OS wrote it.
         var outputs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string stagingRoot = Path.Combine(Path.GetFullPath(IntermediateDirectory), "mavgen");
 
         for (int i = 0; i < jobs.Count; i++)
         {
-            foreach (string file in Generate(python, jobs[i], Path.Combine(stagingRoot, i.ToString(System.Globalization.CultureInfo.InvariantCulture)), generatorRoot))
+            foreach (var (name, file) in Generate(python, jobs[i], Path.Combine(stagingRoot, i.ToString(System.Globalization.CultureInfo.InvariantCulture)), generatorRoot))
             {
-                string name = Path.GetFileName(file);
                 if (outputs.ContainsKey(name))
                 {
                     throw new CodeGenException("MAVGEN024",
@@ -195,7 +196,7 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
         var info = new BuildInfo(inputsHash, [.. outputs.Keys.OrderBy(k => k, StringComparer.Ordinal)]);
         info.Write(buildInfoPath, BuildInfoNamespace ?? string.Empty, [.. xmlHashes.Select(x => (x.Key, x.Value))], generatorHash);
 
-        GeneratedFiles = [.. info.Outputs.Select(o => Item(Path.Combine(generatedDir, o))), Item(buildInfoPath)];
+        GeneratedFiles = [.. info.Outputs.Select(o => Item(FromManifestPath(generatedDir, o))), Item(buildInfoPath)];
         Regenerated = true;
 
         Log.LogMessage(MessageImportance.High, "Generated {0} file(s) into {1}. Commit them with {2}.", outputs.Count, generatedDir, BuildInfo.FileName);
@@ -211,7 +212,8 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
         }
     }
 
-    private IEnumerable<string> Generate(Python python, Job job, string staging, string generatorRoot)
+    // Returns each generated file as (path relative to the output folder, '/'-separated; full staged path).
+    private IEnumerable<(string Name, string File)> Generate(Python python, Job job, string staging, string generatorRoot)
     {
         string xmlDir = Path.Combine(staging, "xml");
         string outDir = Path.Combine(staging, "out");
@@ -268,8 +270,17 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
                 job.Closure.Root);
         }
 
-        return Directory.GetFiles(outDir, "*.g.cs");
+        // The generator writes a folder per dialect, so search the whole tree.
+        string prefix = outDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return Directory.GetFiles(outDir, "*.g.cs", SearchOption.AllDirectories)
+                        .Select(f => (ToManifestPath(f.Substring(prefix.Length)), f))
+                        .ToList();
     }
+
+    private static string ToManifestPath(string relative) => relative.Replace('\\', '/');
+
+    private static string FromManifestPath(string generatedDir, string name)
+        => Path.Combine(generatedDir, name.Replace('/', Path.DirectorySeparatorChar));
 
     private void Report(string line, IReadOnlyDictionary<string, string> stagedToOriginal)
     {
@@ -316,19 +327,36 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
         Directory.CreateDirectory(generatedDir);
 
         // Only files this task wrote last time; anything else in the folder is left alone.
+        var emptiedCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string stale in previous?.Outputs ?? [])
         {
-            string path = Path.Combine(generatedDir, stale);
+            string path = FromManifestPath(generatedDir, stale);
             if (File.Exists(path) && !outputs.ContainsKey(stale))
             {
                 File.Delete(path);
                 Log.LogMessage(MessageImportance.Normal, "Removed {0}: no longer generated.", stale);
+                emptiedCandidates.Add(Path.GetDirectoryName(path)!);
+            }
+        }
+
+        // A folder is removed only if a stale output was deleted from it and nothing else is left, so a
+        // folder holding anything the task didn't write survives.
+        string root = Path.GetFullPath(generatedDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        foreach (string dir in emptiedCandidates.OrderByDescending(d => d.Length))
+        {
+            if (!string.Equals(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar), root, StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(dir)
+                && !Directory.EnumerateFileSystemEntries(dir).Any())
+            {
+                Directory.Delete(dir);
             }
         }
 
         foreach (var output in outputs)
         {
-            File.Copy(output.Value, Path.Combine(generatedDir, output.Key), overwrite: true);
+            string target = FromManifestPath(generatedDir, output.Key);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(output.Value, target, overwrite: true);
         }
     }
 

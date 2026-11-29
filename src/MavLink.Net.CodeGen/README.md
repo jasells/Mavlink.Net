@@ -24,7 +24,21 @@ C# from your MAVLink dialect XML at build time.  You don't need this build tool 
 ```
 
 `acme.xml` can `<include>common.xml</include>`. Upstream definitions are bundled and searched after the
-file's own folder. Build once, then commit `Generated\*.g.cs` and `Generated\MavlinkBuildInfo.g.cs`.
+file's own folder. Build once, then commit everything under `Generated\`: the manifest
+`Generated\MavlinkBuildInfo.g.cs` and a folder per generated dialect:
+
+```
+Generated\
+  MavlinkBuildInfo.g.cs
+  acme\
+    Enums.g.cs                   the enums (and enum entries) acme.xml defines
+    AcmeDialect.g.cs             the MessageId enum and the dialect class
+    mavlink_acme_status_t.g.cs   one file per message
+```
+
+One file per message keeps diffs readable and each file small; coverage reports, for instance, embed
+the whole source file in every class's page. Files the task no longer generates are deleted on the next
+regeneration, along with folders left empty; anything else under `Generated\` is left alone.
 
 Then register the dialect at startup. Generated dialects never register themselves, so registration order
 is call order, last one wins, similar to many IoC frameworks:

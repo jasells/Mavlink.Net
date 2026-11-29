@@ -42,6 +42,14 @@
 
     <!-- Add only files not already compiled. The SDK's default glob picks them up when they existed at
          evaluation time, as relative paths; the task returns full paths, so compare on FullPath. -->
+    <!-- And drop files the task just deleted as no longer generated (e.g. after a layout change), which the
+         default glob also picked up at evaluation time and the compiler would then fail to find. -->
+    <ItemGroup>
+      <_MavlinkDeleted Include="@(Compile)" Condition="!Exists('%(Compile.FullPath)')" />
+      <Compile Remove="@(_MavlinkDeleted)" />
+      <_MavlinkDeleted Remove="@(_MavlinkDeleted)" />
+    </ItemGroup>
+
     <ItemGroup>
       <_MavlinkCompiledFullPaths Include="@(Compile->'%(FullPath)')" />
       <_MavlinkNewlyGenerated Include="@(_MavlinkGeneratedFiles)" Exclude="@(_MavlinkCompiledFullPaths)" />

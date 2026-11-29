@@ -2,13 +2,109 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: 0169c953b58277da2fd33ebe6627b8ed5562f431a899ac04a7d32424b87a5c37
-// output: ardupilotmega.g.cs
-// output: csAirLink.g.cs
-// output: cubepilot.g.cs
-// output: icarous.g.cs
-// output: loweheiser.g.cs
-// output: uAvionix.g.cs
+// inputs-hash: aa7ea1b3aa63beaeda5a77f7ef6ebae6cc8a2e853522c35af2d7527a97108d54
+// output: ardupilotmega/ArdupilotmegaDialect.g.cs
+// output: ardupilotmega/Enums.g.cs
+// output: ardupilotmega/mavlink_adap_tuning_t.g.cs
+// output: ardupilotmega/mavlink_ahrs2_t.g.cs
+// output: ardupilotmega/mavlink_ahrs3_t.g.cs
+// output: ardupilotmega/mavlink_ahrs_t.g.cs
+// output: ardupilotmega/mavlink_airspeed_autocal_t.g.cs
+// output: ardupilotmega/mavlink_aoa_ssa_t.g.cs
+// output: ardupilotmega/mavlink_ap_adc_t.g.cs
+// output: ardupilotmega/mavlink_autopilot_version_request_t.g.cs
+// output: ardupilotmega/mavlink_battery2_t.g.cs
+// output: ardupilotmega/mavlink_camera_feedback_t.g.cs
+// output: ardupilotmega/mavlink_camera_status_t.g.cs
+// output: ardupilotmega/mavlink_compassmot_status_t.g.cs
+// output: ardupilotmega/mavlink_data16_t.g.cs
+// output: ardupilotmega/mavlink_data32_t.g.cs
+// output: ardupilotmega/mavlink_data64_t.g.cs
+// output: ardupilotmega/mavlink_data96_t.g.cs
+// output: ardupilotmega/mavlink_deepstall_t.g.cs
+// output: ardupilotmega/mavlink_device_op_read_reply_t.g.cs
+// output: ardupilotmega/mavlink_device_op_read_t.g.cs
+// output: ardupilotmega/mavlink_device_op_write_reply_t.g.cs
+// output: ardupilotmega/mavlink_device_op_write_t.g.cs
+// output: ardupilotmega/mavlink_digicam_configure_t.g.cs
+// output: ardupilotmega/mavlink_digicam_control_t.g.cs
+// output: ardupilotmega/mavlink_ekf_status_report_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_13_to_16_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_17_to_20_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_1_to_4_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_21_to_24_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_25_to_28_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_29_to_32_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_5_to_8_t.g.cs
+// output: ardupilotmega/mavlink_esc_telemetry_9_to_12_t.g.cs
+// output: ardupilotmega/mavlink_fence_fetch_point_t.g.cs
+// output: ardupilotmega/mavlink_fence_point_t.g.cs
+// output: ardupilotmega/mavlink_gimbal_control_t.g.cs
+// output: ardupilotmega/mavlink_gimbal_report_t.g.cs
+// output: ardupilotmega/mavlink_gimbal_torque_cmd_report_t.g.cs
+// output: ardupilotmega/mavlink_gopro_get_request_t.g.cs
+// output: ardupilotmega/mavlink_gopro_get_response_t.g.cs
+// output: ardupilotmega/mavlink_gopro_heartbeat_t.g.cs
+// output: ardupilotmega/mavlink_gopro_set_request_t.g.cs
+// output: ardupilotmega/mavlink_gopro_set_response_t.g.cs
+// output: ardupilotmega/mavlink_hwstatus_t.g.cs
+// output: ardupilotmega/mavlink_led_control_t.g.cs
+// output: ardupilotmega/mavlink_limits_status_t.g.cs
+// output: ardupilotmega/mavlink_mag_cal_progress_t.g.cs
+// output: ardupilotmega/mavlink_mcu_status_t.g.cs
+// output: ardupilotmega/mavlink_meminfo_t.g.cs
+// output: ardupilotmega/mavlink_mount_configure_t.g.cs
+// output: ardupilotmega/mavlink_mount_control_t.g.cs
+// output: ardupilotmega/mavlink_mount_status_t.g.cs
+// output: ardupilotmega/mavlink_named_value_string_t.g.cs
+// output: ardupilotmega/mavlink_obstacle_distance_3d_t.g.cs
+// output: ardupilotmega/mavlink_osd_param_config_reply_t.g.cs
+// output: ardupilotmega/mavlink_osd_param_config_t.g.cs
+// output: ardupilotmega/mavlink_osd_param_show_config_reply_t.g.cs
+// output: ardupilotmega/mavlink_osd_param_show_config_t.g.cs
+// output: ardupilotmega/mavlink_pid_tuning_t.g.cs
+// output: ardupilotmega/mavlink_radio_t.g.cs
+// output: ardupilotmega/mavlink_rally_fetch_point_t.g.cs
+// output: ardupilotmega/mavlink_rally_point_t.g.cs
+// output: ardupilotmega/mavlink_rangefinder_t.g.cs
+// output: ardupilotmega/mavlink_remote_log_block_status_t.g.cs
+// output: ardupilotmega/mavlink_remote_log_data_block_t.g.cs
+// output: ardupilotmega/mavlink_rpm_t.g.cs
+// output: ardupilotmega/mavlink_secure_command_reply_t.g.cs
+// output: ardupilotmega/mavlink_secure_command_t.g.cs
+// output: ardupilotmega/mavlink_sensor_offsets_t.g.cs
+// output: ardupilotmega/mavlink_set_mag_offsets_t.g.cs
+// output: ardupilotmega/mavlink_simstate_t.g.cs
+// output: ardupilotmega/mavlink_vision_position_delta_t.g.cs
+// output: ardupilotmega/mavlink_water_depth_t.g.cs
+// output: ardupilotmega/mavlink_wind_t.g.cs
+// output: csAirLink/CsairlinkDialect.g.cs
+// output: csAirLink/Enums.g.cs
+// output: csAirLink/mavlink_airlink_auth_response_t.g.cs
+// output: csAirLink/mavlink_airlink_auth_t.g.cs
+// output: cubepilot/CubepilotDialect.g.cs
+// output: cubepilot/mavlink_cubepilot_firmware_update_resp_t.g.cs
+// output: cubepilot/mavlink_cubepilot_firmware_update_start_t.g.cs
+// output: cubepilot/mavlink_cubepilot_raw_rc_t.g.cs
+// output: cubepilot/mavlink_herelink_telem_t.g.cs
+// output: cubepilot/mavlink_herelink_video_stream_information_t.g.cs
+// output: icarous/Enums.g.cs
+// output: icarous/IcarousDialect.g.cs
+// output: icarous/mavlink_icarous_heartbeat_t.g.cs
+// output: icarous/mavlink_icarous_kinematic_bands_t.g.cs
+// output: loweheiser/Enums.g.cs
+// output: loweheiser/LoweheiserDialect.g.cs
+// output: loweheiser/mavlink_loweheiser_gov_efi_t.g.cs
+// output: uAvionix/Enums.g.cs
+// output: uAvionix/UavionixDialect.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_get_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_cfg_flightid_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_cfg_registration_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_cfg_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_control_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_dynamic_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_out_status_t.g.cs
+// output: uAvionix/mavlink_uavionix_adsb_transceiver_health_report_t.g.cs
 
 namespace MavLink.Net.ArduPilot;
 
@@ -16,10 +112,10 @@ namespace MavLink.Net.ArduPilot;
 internal static class MavlinkBuildInfo
 {
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "0169c953b58277da2fd33ebe6627b8ed5562f431a899ac04a7d32424b87a5c37";
+    public const string InputsHash = "aa7ea1b3aa63beaeda5a77f7ef6ebae6cc8a2e853522c35af2d7527a97108d54";
 
     /// <summary>Hash over the generator's own files.</summary>
-    public const string GeneratorHash = "5615820adaa92d686eb7d465235f7f1c62d55f4bdb23c276a5fadeb175cd22c3";
+    public const string GeneratorHash = "90170bf959f6f4bd6d1be9514792379ab4036289e2c73b7b9481b5db850d0bb8";
 
     /// <summary>SHA-256 of each input XML file, LF-normalised, by file name.</summary>
     public static readonly global::System.Collections.Generic.IReadOnlyDictionary<string, string> XmlHashes =

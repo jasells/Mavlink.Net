@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <!--
-    Generated/development.g.cs: development.xml only (Emit="root"). Its include, common.xml, is generated
+    Generated/development/: development.xml only (Emit="root"). Its include, common.xml, is generated
     by MavLink.Net, and typed fields refer to those types. See src/CodeGen.InRepo.props.
   -->
   <Import Project="..\CodeGen.InRepo.props" />
