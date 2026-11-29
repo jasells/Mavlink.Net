@@ -36,7 +36,7 @@
 
     <!-- Regenerate even when the inputs match the committed manifest, e.g. to prove in CI that this
          machine's Python and OS produce the committed output byte for byte: build with
-         -p:MavlinkForceRegenerate=true, then fail if git diff reports any change under Generated.
+         -p:MavlinkForceRegenerate=true, then fail if git status (porcelain) lists anything under Generated.
          Needs Python 3, as any regeneration does. See the README. -->
     <MavlinkForceRegenerate Condition="'$(MavlinkForceRegenerate)' == ''">false</MavlinkForceRegenerate>
 

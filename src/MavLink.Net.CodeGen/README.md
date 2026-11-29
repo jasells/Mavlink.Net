@@ -67,6 +67,10 @@ MavlinkRegistry.RegisterDialect(AcmeDialect.Instance);
 | `MavlinkGeneratorPath` | bundled `tools\` | Folder containing the `pymavlink` package, for using another generator checkout. |
 | `MavlinkRegistrationHint` | `true` | After regenerating, print the `RegisterDialect` call to add. |
 
+The generator writes LF line endings on every OS. If you commit the generated code and check that a
+build reproduces it, add `**/Generated/** text eol=lf` to `.gitattributes`. Otherwise a Windows
+checkout with `core.autocrlf` gets CRLF files, and every one shows as changed after regenerating.
+
 The package also sets `AllowUnsafeBlocks`, because generated payload structs declare fixed buffers. Code
 that uses them needs no unsafe context.
 

@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Generated MAVLink dialect code: the generator writes LF on every OS, so check it out as LF
+# too. Otherwise a Windows checkout (autocrlf) gets CRLF and forced regeneration shows a diff.
+**/Generated/** text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #
