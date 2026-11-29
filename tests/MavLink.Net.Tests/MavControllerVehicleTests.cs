@@ -246,6 +246,78 @@ public sealed class MavControllerVehicleTests
         (await session.Mav.SetCurrentMissionItemAsync(5, cancellationToken: Ct)).ShouldBeFalse();
     }
 
+    // ---- parameters --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// PARAM_VALUE frames lost from the list reply are fetched again one by one, by index, using the
+    /// param_count every reply carries.
+    /// </summary>
+    [Fact]
+    public async Task LoadAllParameters_RequestsMissingIndicesByIndex()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + 22,
+            ackTimeout: TimeSpan.FromMilliseconds(250),
+            configure: v =>
+            {
+                // Five parameters; ordinal order fixes the indices: PARAM_A=0 ... PARAM_D=3, SENS_BARO_QNH=4.
+                v.Parameters["PARAM_A"] = 1f;
+                v.Parameters["PARAM_B"] = 2f;
+                v.Parameters["PARAM_C"] = 3f;
+                v.Parameters["PARAM_D"] = 4f;
+                v.OmitFromParamList = new HashSet<int> { 1, 3 };
+            });
+        var (mav, vehicle) = (session.Mav, session.Vehicle);
+
+        // The list phase cannot complete with two indices missing, so its deadline decides when the
+        // re-requests start. Short, to keep the test quick.
+        var loaded = await mav.LoadAllParametersAsync(TimeSpan.FromMilliseconds(300), Ct);
+
+        loaded.Keys.ShouldBe(["PARAM_A", "PARAM_B", "PARAM_C", "PARAM_D", FakeVehicle.QnhParameter], ignoreOrder: true);
+        loaded["PARAM_B"].Value.ShouldBe(2f);
+        loaded["PARAM_D"].Value.ShouldBe(4f);
+        vehicle.ParamReadsReceived.ShouldBe(2, "only the two missing indices are asked for again");
+    }
+
+    [Fact]
+    public async Task LoadAllParameters_WithNothingMissing_DoesNotReRequest()
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(
+            BasePort + 23,
+            configure: v => v.Parameters["PARAM_A"] = 1f);
+
+        var loaded = await session.Mav.LoadAllParametersAsync(cancellationToken: Ct);
+
+        loaded.Count.ShouldBe(2);
+        session.Vehicle.ParamReadsReceived.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// A param_id that cannot go on the wire is refused before anything is sent: empty or blank,
+    /// longer than the 16-byte field, or not 7-bit ASCII.
+    /// </summary>
+    [Theory]
+    [InlineData("", typeof(ArgumentNullException), 24)]
+    [InlineData("   ", typeof(ArgumentNullException), 25)]
+    [InlineData("SENS_BARO_QNH_TOO", typeof(ArgumentOutOfRangeException), 26)]   // 17 characters
+    [InlineData("TEMPÉRATURE", typeof(ArgumentException), 27)]
+    public async Task GetAndSetParameter_InvalidName_ThrowBeforeSending(string name, Type expected, int portOffset)
+    {
+        await using var session = await FakeVehicle.StartControllerAsync(BasePort + portOffset);
+        var (mav, vehicle) = (session.Mav, session.Vehicle);
+
+        var get = await Record.ExceptionAsync(() => mav.GetParameterAsync(name, cancellationToken: Ct));
+        var set = await Record.ExceptionAsync(() => mav.SetParameterAsync(name, 1f, MAV_PARAM_TYPE.REAL32, cancellationToken: Ct));
+
+        get.ShouldNotBeNull().GetType().ShouldBe(expected);
+        set.ShouldNotBeNull().GetType().ShouldBe(expected);
+        ((ArgumentException)get).ParamName.ShouldBe("name");
+
+        await Task.Delay(Loopback.NegativeWait, Ct);
+        vehicle.ParamReadsReceived.ShouldBe(0);
+        vehicle.ParamSetsReceived.ShouldBe(0);
+    }
+
     // ---- extension points --------------------------------------------------------------------------
 
     [Fact]

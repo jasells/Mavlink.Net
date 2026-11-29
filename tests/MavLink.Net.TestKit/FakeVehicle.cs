@@ -235,6 +235,13 @@ public sealed class FakeVehicle : IAsyncDisposable
     public bool IgnoreParamReads { get; set; }
 
     /// <summary>
+    /// Gets or sets the parameter indices left out of the reply to PARAM_REQUEST_LIST, as if those
+    /// PARAM_VALUE frames were lost. They are still served when requested by index. Set before the
+    /// list is requested.
+    /// </summary>
+    public IReadOnlySet<int> OmitFromParamList { get; set; } = new HashSet<int>();
+
+    /// <summary>
     /// Gets or sets the side effect of an accepted COMMAND_LONG, run before the ack is sent. None by
     /// default.
     /// </summary>
@@ -561,9 +568,13 @@ public sealed class FakeVehicle : IAsyncDisposable
 
             case CommonMessageId.PARAM_REQUEST_LIST:
                 {
-                    foreach (string name in OrderedNames())
+                    var names = OrderedNames();
+                    for (int i = 0; i < names.Count; i++)
                     {
-                        await SendParameterAsync(name, replyTo, token);
+                        if (!OmitFromParamList.Contains(i))
+                        {
+                            await SendParameterAsync(names[i], replyTo, token);
+                        }
                     }
 
                     break;

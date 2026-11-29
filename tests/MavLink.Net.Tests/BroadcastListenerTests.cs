@@ -419,6 +419,47 @@ public class BroadcastListenerTests
 #pragma warning restore CS0649
     }
 
+    /// <summary>
+    /// A subscription made before the type's dialect is registered starts matching once it is: an
+    /// extension may register its dialect after the application has wired up its streams. The sender
+    /// filter still applies on that path.
+    /// </summary>
+    [Fact]
+    public async Task FilterByType_TypeRegisteredAfterSubscribing_StartsMatching()
+    {
+        const int port = BasePort + 30;
+        using var listener = new BroadcastListener(port);
+
+        // Registration is global, so the type and id are used by this test alone.
+        MessageMetadata<LateFilteredMessage>.TryGetId(out _).ShouldBeFalse("the type must be unknown when subscribing");
+
+        var received = new ConcurrentQueue<MavlinkMessage<LateFilteredMessage>>();
+        using var subscription = listener.FilterByType<LateFilteredMessage>().Subscribe(received.Enqueue);
+
+        MavlinkRegistry.RegisterMessage(LateFilteredMessage.Info);
+
+        var deadline = DateTime.UtcNow + Loopback.ArrivalBudget;
+        while (received.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            Loopback.SendMessage(port, new LateFilteredMessage { value = 99 }, sysId: 2, compId: 1);
+            Loopback.SendMessage(port, new LateFilteredMessage { value = 7 }, sysId: 1, compId: 1);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        received.ShouldNotBeEmpty("frames of a type registered after subscribing should match");
+        received.ShouldAllBe(m => m.SystemId == 1 && m.Payload.value == 7, "system 2 is filtered out");
+    }
+
+    /// <summary>Known to the registry only once <see cref="FilterByType_TypeRegisteredAfterSubscribing_StartsMatching"/> registers it.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 1)]
+    private struct LateFilteredMessage
+    {
+        public uint value;
+
+        public static readonly MavlinkMessageInfo Info =
+            new(42950, "TEST_LATE_FILTERED", 21, 4, typeof(LateFilteredMessage)) { MinPayloadLength = 4 };
+    }
+
     [Fact]
     public async Task Messages_AreDeliveredOffTheCallersThread()
     {

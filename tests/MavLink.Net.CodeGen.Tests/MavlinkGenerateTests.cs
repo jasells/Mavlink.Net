@@ -262,6 +262,35 @@ public sealed class MavlinkGenerateTests : IDisposable
         File.Exists(Generated("HandWritten.cs")).ShouldBeTrue();
     }
 
+    /// <summary>
+    /// Two dialects that both generate the same include would write the same files twice, and the
+    /// second would silently replace the first. That is refused, and nothing is published.
+    /// </summary>
+    [Fact]
+    public void TwoDialectsGeneratingTheSameFile_IsAnError_AndPublishesNothing()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string acme = WriteDialect();
+        string beta = WriteDialect("beta.xml", AcmeXml.Replace("42777", "42787").Replace("42778", "42788")
+                                                      .Replace("ACME_", "BETA_"));
+        var (task, engine) = CreateTask(acme);
+
+        var acmeItem = new TaskItem(acme);
+        acmeItem.SetMetadata("Emit", "all");
+        var betaItem = new TaskItem(beta);
+        betaItem.SetMetadata("Emit", "all");
+        task.Dialects = [acmeItem, betaItem];
+
+        task.Execute().ShouldBeFalse();
+
+        var error = engine.Errors.ShouldHaveSingleItem();
+        error.Code.ShouldBe("MAVGEN024");
+        // Whichever shared file is met first; all three of common's closure are shared.
+        error.Message.ShouldNotBeNull().ShouldMatch(@"^Two dialects generate (common|standard|minimal)/\S+\.g\.cs\.");
+        error.File.ShouldBe(beta, "reported against the second dialect to generate it");
+        Directory.Exists(GeneratedDir).ShouldBeFalse("nothing is published when generation fails");
+    }
+
     [Fact]
     public void AHandWrittenFile_InAGeneratedFolder_KeepsTheFolder()
     {

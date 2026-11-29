@@ -111,6 +111,14 @@ public enum TestCommand : ushort
     NEGATIVE_NEVER = 42501,
 }
 
+/// <summary>A command enum wider than MAV_CMD, with members that cannot be command ids.</summary>
+public enum WideTestCommand : int
+{
+    NEGATIVE = -1,
+    LARGEST = ushort.MaxValue,
+    TOO_WIDE = 70_000,
+}
+
 /// <summary>
 /// The runtime-registrable registry: explicit registration, last-registration-wins conflict handling
 /// with reported results, late registration after first use, and self-describing messages that need
@@ -475,6 +483,26 @@ public sealed class MavlinkRegistryTests
         var table = new MavlinkMessageTable();
 
         Should.Throw<ArgumentOutOfRangeException>(() => table.RegisterCommand((TestCommand)1));
+    }
+
+    /// <summary>
+    /// A MAV_CMD id is 16 bits. A named member of a wider or signed enum that does not fit is refused,
+    /// not wrapped onto some other command's id.
+    /// </summary>
+    [Fact]
+    public void RegisterCommand_FromEnum_RejectsValuesThatDoNotFitSixteenBits()
+    {
+        var table = new MavlinkMessageTable();
+
+        Should.Throw<ArgumentOutOfRangeException>(() => table.RegisterCommand(WideTestCommand.NEGATIVE))
+              .Message.ShouldContain("16 bits");
+        Should.Throw<ArgumentOutOfRangeException>(() => table.RegisterCommand(WideTestCommand.TOO_WIDE))
+              .Message.ShouldContain("16 bits");
+
+        table.RegisterCommand(WideTestCommand.LARGEST).Added.ShouldBe(1);
+        table.TryGetCommand(ushort.MaxValue, out var largest).ShouldBeTrue();
+        largest.Name.ShouldBe(nameof(WideTestCommand.LARGEST));
+        table.TryGetCommand(unchecked((ushort)70_000), out _).ShouldBeFalse("nothing was wrapped");
     }
 
     [Fact]
