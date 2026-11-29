@@ -160,6 +160,50 @@ public sealed class MavlinkGenerateTests : IDisposable
         File.GetLastWriteTimeUtc(Generated(AcmeMessage)).ShouldBe(written);
     }
 
+    /// <summary>
+    /// Force regenerates over an up-to-date manifest, and reproduces the same bytes -- the property a
+    /// CI check of "this machine generates the committed code" relies on.
+    /// </summary>
+    [Fact]
+    public void Force_RegeneratesEvenWhenUpToDate_ToTheSameBytes()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+        var before = Directory.GetFiles(GeneratedDir, "*.g.cs", SearchOption.AllDirectories)
+                              .ToDictionary(f => f, File.ReadAllBytes);
+
+        var (forced, engine) = CreateTask(dialect);
+        forced.Force = true;
+        forced.Execute().ShouldBeTrue(engine.Summary);
+
+        forced.Regenerated.ShouldBeTrue("the inputs are unchanged, so only Force can have regenerated");
+        engine.Messages.ShouldContain(m => m.Contains("forced by MavlinkForceRegenerate"));
+
+        var after = Directory.GetFiles(GeneratedDir, "*.g.cs", SearchOption.AllDirectories);
+        after.ShouldBe(before.Keys, ignoreOrder: true);
+        foreach (string file in after)
+        {
+            File.ReadAllBytes(file).ShouldBe(before[file], $"{Path.GetFileName(file)} changed on regeneration");
+        }
+    }
+
+    [Fact]
+    public void Force_WithoutPython_FailsWithAClearError()
+    {
+        Assert.SkipUnless(HasPython, "Python 3 not found.");
+        string dialect = WriteDialect();
+        CreateTask(dialect).Task.Execute().ShouldBeTrue();
+
+        var (forced, engine) = CreateTask(dialect, python: Path.Combine(_root, "no-such-python.exe"));
+        forced.Force = true;
+
+        forced.Execute().ShouldBeFalse();
+        var error = engine.Errors.ShouldHaveSingleItem();
+        error.Code.ShouldBe("MAVGEN010");
+        error.Message.ShouldNotBeNull().ShouldContain("MavlinkForceRegenerate", customMessage: "nothing changed, so the error names the real reason");
+    }
+
     [Fact]
     public void LineEndingsAlone_DoNotTriggerRegeneration()
     {

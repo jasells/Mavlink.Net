@@ -34,6 +34,12 @@
          upstream all.xml. Add more MavlinkCheckAgainst items to check other dialects too. -->
     <MavlinkCheckAgainstUpstream Condition="'$(MavlinkCheckAgainstUpstream)' == ''">true</MavlinkCheckAgainstUpstream>
 
+    <!-- Regenerate even when the inputs match the committed manifest, e.g. to prove in CI that this
+         machine's Python and OS produce the committed output byte for byte: build with
+         -p:MavlinkForceRegenerate=true, then fail if git diff reports any change under Generated.
+         Needs Python 3, as any regeneration does. See the README. -->
+    <MavlinkForceRegenerate Condition="'$(MavlinkForceRegenerate)' == ''">false</MavlinkForceRegenerate>
+
     <!-- After regenerating, remind the project to call MavlinkRegistry.RegisterDialect(...). -->
     <MavlinkRegistrationHint Condition="'$(MavlinkRegistrationHint)' == ''">true</MavlinkRegistrationHint>
 

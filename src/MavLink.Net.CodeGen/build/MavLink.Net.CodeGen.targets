@@ -35,6 +35,7 @@
                      IncludePaths="$(MavlinkIncludePath)"
                      CheckAgainst="@(_MavlinkCheckAgainst)"
                      Python="$(MavlinkPython)"
+                     Force="$(MavlinkForceRegenerate)"
                      BuildInfoNamespace="$(RootNamespace)"
                      RegistrationHint="$(MavlinkRegistrationHint)">
       <Output TaskParameter="GeneratedFiles" ItemName="_MavlinkGeneratedFiles" />

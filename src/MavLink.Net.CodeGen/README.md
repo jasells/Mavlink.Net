@@ -62,6 +62,7 @@ MavlinkRegistry.RegisterDialect(AcmeDialect.Instance);
 | `MavlinkGeneratedDir` | `$(MSBuildProjectDirectory)\Generated\` | Where generated code and the manifest go. |
 | `MavlinkIncludePath` | bundled `message_definitions\v1.0\` | Folders searched for `<include>`d XML. |
 | `MavlinkPython` | (search) | Python 3 interpreter. |
+| `MavlinkForceRegenerate` | `false` | Regenerate even when the inputs are unchanged. Needs Python 3. For checking that a machine reproduces the committed code: build with `-p:MavlinkForceRegenerate=true`, then fail if `git status --porcelain` lists anything under `Generated` (it reports new files too, which `git diff` does not). |
 | `MavlinkCheckAgainstUpstream` | `true` | Warn (MAVGEN001/002) when a message id or MAV_CMD value is defined differently in upstream `all.xml`. Add `MavlinkCheckAgainst` items to check other XML too. |
 | `MavlinkGeneratorPath` | bundled `tools\` | Folder containing the `pymavlink` package, for using another generator checkout. |
 | `MavlinkRegistrationHint` | `true` | After regenerating, print the `RegisterDialect` call to add. |

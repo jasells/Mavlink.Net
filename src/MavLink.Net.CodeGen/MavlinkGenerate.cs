@@ -56,6 +56,13 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
     /// <summary>Gets or sets an explicit Python 3 interpreter; empty to search.</summary>
     public string? Python { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether to regenerate even when the inputs match the manifest. For proving a
+    /// machine reproduces the committed output (e.g. a Linux CI agent); needs Python like any
+    /// regeneration.
+    /// </summary>
+    public bool Force { get; set; }
+
     /// <summary>Gets or sets the namespace of the generated <c>MavlinkBuildInfo</c> class.</summary>
     public string? BuildInfoNamespace { get; set; }
 
@@ -149,7 +156,8 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
         string buildInfoPath = Path.Combine(generatedDir, BuildInfo.FileName);
         var previous = BuildInfo.TryRead(buildInfoPath);
 
-        if (previous is not null
+        if (!Force
+            && previous is not null
             && previous.InputsHash == inputsHash
             && previous.Outputs.All(o => File.Exists(FromManifestPath(generatedDir, o))))
         {
@@ -158,14 +166,22 @@ public sealed class MavlinkGenerate : Microsoft.Build.Utilities.Task
             return;
         }
 
+        bool forcedOnly = Force && previous is not null && previous.InputsHash == inputsHash;
         var python = CodeGen.Python.Find(Python)
             ?? throw new CodeGenException("MAVGEN010",
-                "The MAVLink dialect XML or the generator changed, so the dialect code must be regenerated, and that needs Python 3. "
-                + "Install Python 3 (https://www.python.org/downloads/) or set MavlinkPython to an interpreter. "
-                + "Machines that don't change the XML don't need Python: commit the regenerated files.",
+                forcedOnly
+                    ? "MavlinkForceRegenerate is set, so the dialect code is regenerated even though nothing changed, and that needs Python 3. "
+                      + "Install Python 3 (https://www.python.org/downloads/) or set MavlinkPython to an interpreter, or build without MavlinkForceRegenerate."
+                    : "The MAVLink dialect XML or the generator changed, so the dialect code must be regenerated, and that needs Python 3. "
+                      + "Install Python 3 (https://www.python.org/downloads/) or set MavlinkPython to an interpreter. "
+                      + "Machines that don't change the XML don't need Python: commit the regenerated files.",
                 jobs[0].Closure.Root);
 
-        Log.LogMessage(MessageImportance.High, "Regenerating MAVLink dialect code with {0} ({1}).", python, previous is null ? "no manifest" : "inputs changed");
+        string reason = previous is null ? "no manifest"
+                        : previous.InputsHash != inputsHash ? "inputs changed"
+                        : Force ? "forced by MavlinkForceRegenerate"
+                        : "output missing";
+        Log.LogMessage(MessageImportance.High, "Regenerating MAVLink dialect code with {0} ({1}).", python, reason);
 
         // Keyed by path relative to the generated folder, '/'-separated (e.g. common/mavlink_heartbeat_t.g.cs),
         // so the manifest reads the same whichever OS wrote it.
