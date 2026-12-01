@@ -127,7 +127,7 @@ public static class GoldenVectors
         return built == file.XmlHash
             ? null
             : $"{file.XmlFile}: vectors hash {file.XmlHash[..12]}, code built from {built[..12]}. "
-              + "The XML changed: regenerate the vectors (tools/Generate-Vectors.ps1).";
+              + "The vectors are stale: regenerate the vectors by rebuilding (they regenerate with the code, MavlinkGenerateVectors) and commit them.";
     }
 
     private static void CheckVector(Vector vector, List<string> failures)

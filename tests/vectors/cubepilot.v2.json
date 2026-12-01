@@ -2,7 +2,7 @@
  "dialect": "cubepilot",
  "wire": 2,
  "generator": "pymavlink mavgen_vectors.py",
- "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "pymavlink": "74f8e50d32ea75e0c87fcf076bd98fb16c8ceb26",
  "xmlFile": "cubepilot.xml",
  "xmlHash": "b4f76d660b41b16746f67fa8e17321ea6b65448791045154105f29b3a70ce7b9",
  "cases": [

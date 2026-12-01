@@ -2,7 +2,13 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: aa7ea1b3aa63beaeda5a77f7ef6ebae6cc8a2e853522c35af2d7527a97108d54
+// inputs-hash: 9634bf3528234c91e6119232724658501c9d49276cd817fd1eb52ca6be51a1d0
+// output: ../../../tests/vectors/ardupilotmega.v2.json
+// output: ../../../tests/vectors/csAirLink.v2.json
+// output: ../../../tests/vectors/cubepilot.v2.json
+// output: ../../../tests/vectors/icarous.v2.json
+// output: ../../../tests/vectors/loweheiser.v2.json
+// output: ../../../tests/vectors/uAvionix.v2.json
 // output: ardupilotmega/ArdupilotmegaDialect.g.cs
 // output: ardupilotmega/Enums.g.cs
 // output: ardupilotmega/mavlink_adap_tuning_t.g.cs
@@ -112,7 +118,7 @@ namespace MavLink.Net.ArduPilot;
 internal static class MavlinkBuildInfo
 {
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "aa7ea1b3aa63beaeda5a77f7ef6ebae6cc8a2e853522c35af2d7527a97108d54";
+    public const string InputsHash = "9634bf3528234c91e6119232724658501c9d49276cd817fd1eb52ca6be51a1d0";
 
     /// <summary>Hash over the generator's own files.</summary>
     public const string GeneratorHash = "90170bf959f6f4bd6d1be9514792379ab4036289e2c73b7b9481b5db850d0bb8";

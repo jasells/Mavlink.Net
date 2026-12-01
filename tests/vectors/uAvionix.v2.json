@@ -2,7 +2,7 @@
  "dialect": "uAvionix",
  "wire": 2,
  "generator": "pymavlink mavgen_vectors.py",
- "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "pymavlink": "74f8e50d32ea75e0c87fcf076bd98fb16c8ceb26",
  "xmlFile": "uAvionix.xml",
  "xmlHash": "bd9adf101205744270be9b5fc7205d1c73e365a619435fffc2623958069da516",
  "cases": [

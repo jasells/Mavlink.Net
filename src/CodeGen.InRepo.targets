@@ -1,4 +1,0 @@
-<Project>
-  <!-- See CodeGen.InRepo.props. -->
-  <Import Project="$(MSBuildThisFileDirectory)MavLink.Net.CodeGen\build\MavLink.Net.CodeGen.targets" />
-</Project>

@@ -2,7 +2,7 @@
  "dialect": "common",
  "wire": 2,
  "generator": "pymavlink mavgen_vectors.py",
- "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "pymavlink": "74f8e50d32ea75e0c87fcf076bd98fb16c8ceb26",
  "xmlFile": "common.xml",
  "xmlHash": "ba97325cbe156522fff3ea895b347decba96e0f67f5d4564eae894cf99a34294",
  "cases": [

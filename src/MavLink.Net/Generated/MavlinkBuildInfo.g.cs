@@ -2,7 +2,10 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: 5e3305ecf5eedd790f635ed84c6f9e97848833ed717661c74b72ed5efed6b99f
+// inputs-hash: ccc5bed0bd57e37831fe15c89fe99e680b24a6c6e287d00e5e6cd937deb47330
+// output: ../../../tests/vectors/common.v2.json
+// output: ../../../tests/vectors/minimal.v2.json
+// output: ../../../tests/vectors/standard.v2.json
 // output: common/CommonDialect.g.cs
 // output: common/Enums.g.cs
 // output: common/mavlink_actuator_control_target_t.g.cs
@@ -251,7 +254,7 @@ namespace MavLink.Net;
 internal static class MavlinkBuildInfo
 {
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "5e3305ecf5eedd790f635ed84c6f9e97848833ed717661c74b72ed5efed6b99f";
+    public const string InputsHash = "ccc5bed0bd57e37831fe15c89fe99e680b24a6c6e287d00e5e6cd937deb47330";
 
     /// <summary>Hash over the generator's own files.</summary>
     public const string GeneratorHash = "90170bf959f6f4bd6d1be9514792379ab4036289e2c73b7b9481b5db850d0bb8";

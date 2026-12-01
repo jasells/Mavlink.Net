@@ -2,7 +2,7 @@
  "dialect": "minimal",
  "wire": 2,
  "generator": "pymavlink mavgen_vectors.py",
- "pymavlink": "5fc975296505a1e01b54359476c85af893f39573 (with uncommitted changes)",
+ "pymavlink": "74f8e50d32ea75e0c87fcf076bd98fb16c8ceb26",
  "xmlFile": "minimal.xml",
  "xmlHash": "7b1e79a1cadedb618042a3f78c09a76ef1f7440df71fa179e647001eeab7475b",
  "cases": [

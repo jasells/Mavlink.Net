@@ -5,11 +5,9 @@
   <Folder Name="/Solution Items/">
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
-    <File Path=".gitmodules" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MavLink.Net.ArduPilot/MavLink.Net.ArduPilot.csproj" />
-    <Project Path="src/MavLink.Net.CodeGen/MavLink.Net.CodeGen.csproj" />
     <Project Path="src/MavLink.Net.Dialects.Development/MavLink.Net.Dialects.Development.csproj" />
     <Project Path="src/MavLink.Net.Px4/MavLink.Net.Px4.csproj" />
     <Project Path="src/MavLink.Net/MavLink.Net.csproj" />
@@ -17,13 +15,11 @@
   <Folder Name="/tests/">
     <File Path="tests/README.md" />
     <Project Path="tests/MavLink.Net.ArduPilot.Tests/MavLink.Net.ArduPilot.Tests.csproj" />
-    <Project Path="tests/MavLink.Net.CodeGen.Tests/MavLink.Net.CodeGen.Tests.csproj" />
     <Project Path="tests/MavLink.Net.Px4.Tests/MavLink.Net.Px4.Tests.csproj" />
     <Project Path="tests/MavLink.Net.TestKit/MavLink.Net.TestKit.csproj" />
     <Project Path="tests/MavLink.Net.Tests/MavLink.Net.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <File Path="tools/Assert-GeneratedUnchanged.ps1" />
-    <File Path="tools/Generate-Vectors.ps1" />
   </Folder>
 </Solution>

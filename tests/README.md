@@ -66,11 +66,18 @@ two implementations that both match them agree with each other.
 
 ### How they're generated
 
+By MavLink.Net.CodeGen, **together with the C#**. Each of the three code-generating projects (core,
+Development, ArduPilot) sets:
+
+```xml
+<MavlinkGenerateVectors>true</MavlinkGenerateVectors>
+<MavlinkVectorsDir>..\..\tests\vectors\</MavlinkVectorsDir>
 ```
-tools/Generate-Vectors.ps1
-  └─ python -m pymavlink.tools.mavgen_vectors --output tests/vectors  <each dialect XML>
-       (pymavlink from external/pymavlink, XML from external/mavlink)
-```
+
+so whenever the task regenerates a project's code it also runs pymavlink's `mavgen_vectors.py` (bundled in
+the CodeGen package) over the **same bundled XML**, and writes `tests/vectors/<dialect>.v2.json`. The files
+are listed in that project's `MavlinkBuildInfo.g.cs` like the code, so a missing one is regenerated and the
+forced-regeneration CI check (`tools/Assert-GeneratedUnchanged.ps1`) covers them.
 
 For each XML file, `mavgen_vectors.py` (in the pymavlink fork):
 
@@ -98,11 +105,12 @@ JSON rules, so every language can compare exactly:
 - Floats are exactly representable in float32 and never NaN/Inf.
 
 Each file's header records the dialect, the XML file name, its **XML hash** (SHA-256 of the file's text
-with CRLF normalised to LF), and the pymavlink commit that generated it.
+with CRLF normalised to LF), and the pymavlink commit that generated it (the one the CodeGen package was
+packed from).
 
-**When to regenerate:** when the `external/mavlink` pin (the XML) or the vector generator changes. It
-needs Python 3, but no Python packages. Commit the changed files with the code they were checked
-against.
+**When they regenerate:** automatically, whenever the code does: typically after updating the
+MavLink.Net.CodeGen package version, which changes the bundled XML or generator. That build needs Python 3
+(no Python packages). Commit the changed vectors with the changed code.
 
 ### How they're tested
 
@@ -122,8 +130,8 @@ This is needed because the generated array properties return `Span<T>`, which re
 
 **Staleness guard:** `GoldenVectors.CheckXmlHash(file, dialect)` compares the file's XML hash with the
 hash recorded in the dialect assembly's `MavlinkBuildInfo.XmlHashes`, which MavLink.Net.CodeGen writes
-when it generates the code. If the XML pin moves but the vectors aren't regenerated, this fails and says
-to run `tools/Generate-Vectors.ps1`.
+when it generates the code. The two now regenerate together, so this guards against hand edits or a
+partial commit; if it fails, rebuild and commit.
 
 **Checking the checks:** `GoldenVectorTests` in `MavLink.Net.Tests` also tampers with vectors on purpose,
 and asserts the checks catch each case:
@@ -134,6 +142,7 @@ and asserts the checks catch each case:
 ### Adding a dialect
 
 1. Generate its C# with MavLink.Net.CodeGen (a `MavlinkDialect` item). That also records its XML hash.
-2. Add its XML base name to `$dialects` in `tools/Generate-Vectors.ps1` and run the script.
+2. Make sure its project has vectors on (`MavlinkGenerateVectors`, `MavlinkVectorsDir` pointing at
+   `tests/vectors/`): the build then writes `tests/vectors/<dialect>.v2.json`. Commit it.
 3. In its test project, add the dialect to the `GoldenVectorTests` data, which checks
    `DialectConformance.Check`, `GoldenVectors.Check` and `GoldenVectors.CheckXmlHash`.

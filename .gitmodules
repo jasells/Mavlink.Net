@@ -1,7 +1,0 @@
-[submodule "external/pymavlink"]
-	path = external/pymavlink
-	url = https://github.com/jasells/pymavlink
-	branch = mavlink-net/split-layout
-[submodule "external/mavlink"]
-	path = external/mavlink
-	url = https://github.com/mavlink/mavlink
