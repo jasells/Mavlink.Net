@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <Authors>MavLink.Net contributors</Authors>
+    <Authors>jasells, MavLink.Net contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
