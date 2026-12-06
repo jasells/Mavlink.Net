@@ -9,5 +9,24 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+
+    <!-- Debugging into the packages. Source Link (built into the .NET SDK) maps each source file to its
+         commit in the repo. The PDB is embedded in the DLL rather than shipped as a .snupkg, because the
+         Azure Artifacts feed has no symbol-package support; it works the same from nuget.org. Untracked
+         sources (e.g. obj/ AssemblyInfo) are embedded in the PDB, since there's no repo URL for them. -->
+    <DebugType>embedded</DebugType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+
+    <!-- Deterministic CI builds (paths mapped to /_/), set automatically on Azure Pipelines (TF_BUILD), so
+         no pipeline task needs to pass it. -->
+    <ContinuousIntegrationBuild Condition="'$(TF_BUILD)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- Local builds also pack, into nupkg/ at the repo root (git-ignored), to inspect the packages or use
+         the folder as a local feed. Projects with IsPackable=false (tests, benchmarks) produce nothing.
+         Off on Azure Pipelines: with it on, `dotnet pack` skips the build and fails on a clean agent (NU5026),
+         and CI packs with its own dotnet pack step. Locally, use `dotnet build` rather than `dotnet pack`. -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)nupkg\</PackageOutputPath>
   </PropertyGroup>
 </Project>
