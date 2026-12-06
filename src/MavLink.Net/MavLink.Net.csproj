@@ -37,7 +37,7 @@
     generator and the bundled XML) changes; $(MavlinkIncludePath) is the package's bundled XML.
   -->
   <ItemGroup>
-    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha001">
+    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha002">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
