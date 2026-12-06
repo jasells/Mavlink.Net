@@ -55,7 +55,7 @@ public class ArduPilotController : MavController
     /// Initializes a new instance of the <see cref="ArduPilotController"/> class and starts listening.
     /// See <see cref="MavController(int, IPAddress?, IPEndPoint?, TimeSpan?, byte, byte)"/>.
     /// </summary>
-    /// <param name="localPort"> The port to listen on. Default 14550, ArduPilot SITL's GCS port. </param>
+    /// <param name="localPort"> The port to listen on. Default 14550. </param>
     /// <param name="localAddress"> The interface to bind. Defaults to any. </param>
     /// <param name="defaultTarget"> Where to send when no per-call target is given; null replies to whoever is heard from. </param>
     /// <param name="stateFreshness"> How long a cached latest value stays servable. </param>

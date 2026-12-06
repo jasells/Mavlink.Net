@@ -1,12 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Local-build placeholders. CI stamps both from BuildInfo.txt via XDev.EasyVersion: PackageVersion
+         gets the prerelease tag (e.g. 0.4.0-alpha003); Version/FileVersion stay numeric (0.4.0.N). -->
+    <Version>0.4.0</Version>
+    <PackageVersion>0.4.0-local</PackageVersion>
+
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>MavLink.Net.Px4</RootNamespace>
     <Description>PX4 support for MavLink.Net: Px4Controller with flight-mode setting and decoding, PX4 custom-mode tables (extensible for custom firmware), the DO_SET_MODE command extension, and the development dialect PX4 uses.</Description>
     <PackageTags>mavlink;px4;drone;uav</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\icon.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MavLink.Net\MavLink.Net.csproj" />

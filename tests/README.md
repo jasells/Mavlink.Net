@@ -1,11 +1,16 @@
 # Tests
 
+[![PR validation](https://dev.azure.com/xdevapps/MavLink.Net/_apis/build/status/155?branchName=master-dev)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155&branchName=master-dev) [![Tests](https://img.shields.io/azure-devops/tests/xdevapps/MavLink.Net/155)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155) [![Coverage](https://img.shields.io/azure-devops/coverage/xdevapps/MavLink.Net/155)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155)
+
+The PR validation pipeline force-regenerates every dialect (`-p:MavlinkForceRegenerate=true`), fails if
+that changes any committed generated code (`tools/Assert-GeneratedUnchanged.ps1`), then runs every test
+project below with coverage.
+
 | Project | What it tests |
 |---|---|
 | `MavLink.Net.Tests` | Core: frame reader/writer, registry, listener, commander, controller, missions, the built-in dialects (minimal, standard, common) |
 | `MavLink.Net.Px4.Tests` | `MavLink.Net.Px4` and the development dialect |
 | `MavLink.Net.ArduPilot.Tests` | `MavLink.Net.ArduPilot` and its six dialects (ardupilotmega + includes) |
-| `MavLink.Net.CodeGen.Tests` | The `MavLink.Net.CodeGen` MSBuild task |
 | `MavLink.Net.TestKit` | Not a test project: shared helpers (see below) |
 
 Run them with `dotnet test --project tests/<Project>/<Project>.csproj`. The runner is

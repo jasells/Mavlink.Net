@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MavLink.Net roll-up: no code of its own, only a dependency on every package in this repo, so
+  `dotnet add package MavLink.Net` brings in all of them at one version.
+
+  Packed by MavLink.Net.Package.csproj (NuspecFile). <version> below is a local placeholder that CI's
+  Version Nuspec step stamps with $(PackageVersion); the dependency pins are filled in from that
+  project's PackageVersion, which CI stamps with the same value, so the roll-up and its dependencies
+  always share one version. Add a new package in this repo to the dependency list below.
+-->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>MavLink.Net</id>
+    <version>0.4.0-local</version>
+    <title>MavLink.Net (all packages)</title>
+    <authors>$authors$</authors>
+    <license type="expression">MIT</license>
+    <readme>README.md</readme>
+    <icon>icon.png</icon>
+    <projectUrl>https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net</projectUrl>
+    <repository type="git" url="https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net" />
+    <description>MAVLink v2 for .NET, all packages: MavLink.Net.Core (span-based frame reader/writer, Rx UDP transport, command, parameter and mission helpers, and the minimal/standard/common dialects), MavLink.Net.Dialects.Development, MavLink.Net.Px4 and MavLink.Net.ArduPilot. Reference the individual packages instead to take only what you need.</description>
+    <tags>mavlink drone uav px4 ardupilot rx</tags>
+    <dependencies>
+      <group targetFramework="net8.0">
+        <dependency id="MavLink.Net.Core" version="[$PackageVersion$]" />
+        <dependency id="MavLink.Net.Dialects.Development" version="[$PackageVersion$]" />
+        <dependency id="MavLink.Net.Px4" version="[$PackageVersion$]" />
+        <dependency id="MavLink.Net.ArduPilot" version="[$PackageVersion$]" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="..\..\README.md" target="" />
+    <file src="..\icon.png" target="" />
+    <!-- An empty lib folder for net8.0, so the package applies to net8.0+ projects without adding an assembly. -->
+    <file src="_._" target="lib\net8.0\" />
+  </files>
+</package>

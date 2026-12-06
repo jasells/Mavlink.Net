@@ -1,0 +1,14 @@
+/// The CI-CD pipeline reads this file to version the packages with XDev.EasyVersion, and records each
+/// build in the release history under [Package Name]. Every package in this repo (MavLink.Net.Core,
+/// MavLink.Net.Dialects.Development, MavLink.Net.Px4, MavLink.Net.ArduPilot and the MavLink.Net roll-up)
+/// ships with the same version. Bump [Release Version] by hand (Major.Minor.Patch); EasyVersion adds the
+/// build number and the prerelease suffix to the package version (e.g. 0.4.0-alpha003); file versions
+/// stay numeric. Each project's <Version>/<PackageVersion> and the roll-up's .nuspec <version> are only
+/// local placeholders: keep them at [Release Version] (PackageVersion as <Release Version>-local).
+///
+/// 0.4.0 continues the MavLink.Net.Core package history on nuget.org (0.3.x and earlier are the legacy
+/// library and are deprecated).
+[Package Name]
+MavLink.Net.Core
+[Release Version]
+0.4.0

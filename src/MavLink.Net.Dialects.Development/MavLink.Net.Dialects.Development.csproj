@@ -1,12 +1,24 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Local-build placeholders. CI stamps both from BuildInfo.txt via XDev.EasyVersion: PackageVersion
+         gets the prerelease tag (e.g. 0.4.0-alpha003); Version/FileVersion stay numeric (0.4.0.N). -->
+    <Version>0.4.0</Version>
+    <PackageVersion>0.4.0-local</PackageVersion>
+
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>MavLink.Net.Dialects.Development</RootNamespace>
     <Description>The MAVLink development.xml dialect for MavLink.Net: messages and commands proposed for common.xml (work in progress upstream; may change). Used by PX4. Register with MavlinkRegistry.RegisterDialect(DevelopmentDialect.Instance).</Description>
     <PackageTags>mavlink;dialect;development;px4</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\icon.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MavLink.Net\MavLink.Net.csproj" />

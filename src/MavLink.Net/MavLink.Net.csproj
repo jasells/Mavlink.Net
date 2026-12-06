@@ -1,8 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Local-build placeholders. CI stamps both from BuildInfo.txt via XDev.EasyVersion: PackageVersion
+         gets the prerelease tag (e.g. 0.4.0-alpha003); Version/FileVersion stay numeric (0.4.0.N). -->
+    <Version>0.4.0</Version>
+    <PackageVersion>0.4.0-local</PackageVersion>
+
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>MavLink.Net</RootNamespace>
+    <!-- Published as MavLink.Net.Core (continuing that package's history from 0.4.0); the assembly and
+         namespaces stay MavLink.Net. The MavLink.Net package ID is the roll-up, src/MavLink.Net.Package. -->
+    <PackageId>MavLink.Net.Core</PackageId>
+    <PackageReadmeFile>ReadMe.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
     <Description>MAVLink v2 for .NET: span-based frame reader/writer, Rx UDP transport, and command, parameter and mission helpers.</Description>
     <PackageTags>mavlink;drone;uav;px4;ardupilot;rx</PackageTags>
 
@@ -14,6 +24,11 @@
 
   <ItemGroup>
     <PackageReference Include="System.Reactive" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="ReadMe.md" Pack="true" PackagePath="\" />
+    <None Include="..\icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <!--

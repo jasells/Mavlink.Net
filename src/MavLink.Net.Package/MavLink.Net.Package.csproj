@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Packs the MavLink.Net roll-up package from MavLink.Net.nuspec. It has no code: the project exists so
+    `dotnet pack` on the solution packs the roll-up too, with the other packages.
+  -->
+  <PropertyGroup>
+    <!-- Local-build placeholders, stamped by CI like the other projects. The package's own version is the
+         <version> in MavLink.Net.nuspec (stamped by CI's Version Nuspec step); PackageVersion here pins the
+         dependencies, so CI must stamp both with the same $(PackageVersion). -->
+    <Version>0.4.0</Version>
+    <PackageVersion>0.4.0-local</PackageVersion>
+
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>MavLink.Net</PackageId>
+    <NuspecFile>MavLink.Net.nuspec</NuspecFile>
+    <NuspecProperties>PackageVersion=$(PackageVersion);authors=$(Authors)</NuspecProperties>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+</Project>

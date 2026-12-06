@@ -5,10 +5,14 @@
   <Folder Name="/Solution Items/">
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
+    <File Path="BuildInfo.txt" />
+    <File Path="Directory.Build.props" />
+    <File Path="README.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MavLink.Net.ArduPilot/MavLink.Net.ArduPilot.csproj" />
     <Project Path="src/MavLink.Net.Dialects.Development/MavLink.Net.Dialects.Development.csproj" />
+    <Project Path="src/MavLink.Net.Package/MavLink.Net.Package.csproj" />
     <Project Path="src/MavLink.Net.Px4/MavLink.Net.Px4.csproj" />
     <Project Path="src/MavLink.Net/MavLink.Net.csproj" />
   </Folder>

@@ -1,10 +1,38 @@
-This project adds some commonly used helper code for 
-.net handling/processing of Mavlink msgs.
+# MavLink.Net.Core
 
-* A Udp socket sender/receiver
-* Reactive Extensions (Rx) for handling msgs as streams, filtering, and easy async patterns.
-* Min - alloc message decoding
-* `MavlinkMessage<T>` generic for simpler decoding from the frame/packet non-generic type.
+<img src="https://dev.azure.com/xdevapps/MavLink.Net/_apis/git/repositories/CodeGenerator.Task/items?path=/src/Designer-mav-dark.png&versionDescriptor.versionType=commit&versionDescriptor.version=de171a197c0646ae70a9bb1db6a68b5105c93db6&api-version=7.0" alt="MavLink.Net" width="200" height="200" align="left">
+
+Latest release: [![NuGet stable](https://img.shields.io/nuget/v/MavLink.Net.Core)](https://www.nuget.org/packages/MavLink.Net.Core)
+
+Latest build: [![NuGet pre-release](https://img.shields.io/nuget/vpre/MavLink.Net.Core)](https://www.nuget.org/packages/MavLink.Net.Core)
+
+Alpha builds: [Mavlink.Net feed](https://dev.azure.com/xdevapps/MavLink.Net/_artifacts/feed/Mavlink.Net/NuGet/MavLink.Net.Core)
+(NuGet source `https://pkgs.dev.azure.com/xdevapps/MavLink.Net/_packaging/Mavlink.Net/nuget/v3/index.json`)
+
+Build status: [![Build status](https://dev.azure.com/xdevapps/MavLink.Net/_apis/build/status/164?branchName=master-dev)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=164&branchName=master-dev)
+
+Tests: [![PR validation](https://dev.azure.com/xdevapps/MavLink.Net/_apis/build/status/155?branchName=master-dev)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155&branchName=master-dev) [![Tests](https://img.shields.io/azure-devops/tests/xdevapps/MavLink.Net/155)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155) [![Coverage](https://img.shields.io/azure-devops/coverage/xdevapps/MavLink.Net/155)](https://dev.azure.com/xdevapps/MavLink.Net/_build/latest?definitionId=155)
+
+Source [repo](https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net) · GitHub [mirror](https://github.com/jasells/Mavlink.Net)
+
+The core of MavLink.Net: MAVLink v2 for .NET. Part of the [MavLink.Net](https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net)
+packages; `dotnet add package MavLink.Net` adds them all.
+
+- **Zero-allocation encoding and decoding.** Every message is an unmanaged struct laid out exactly as its
+  MAVLink payload, so `MavlinkFrameWriter` and `MavlinkFrameReader` copy it to and from a `Span<byte>`
+  directly. Text fields are `string` properties; reading or setting one allocates, so on hot paths use
+  the matching `<field>_span` accessor, which gives the raw bytes without allocating.
+- **Messages as Rx streams.** `BroadcastListener` (UDP) publishes every received message as an
+  `IObservable` stream: a publish/subscribe message bus in the spirit of PX4's internal uORB bus, with
+  the full power of Rx. Subscribing by message type (`FilterByType<T>()`), filtering by system and
+  component, async command/acknowledge handling and composing streams are each a LINQ expression.
+- **`MavlinkMessage<T>`**, a typed view of a received frame, so handlers get the decoded payload and its
+  header together.
+- **Vehicle helpers.** `MavCommander` and `MavController` handle discovery, commands with retries,
+  parameters, missions, arming and message rates for any autopilot; PX4 and ArduPilot specifics are in
+  [their own packages](#autopilot-libraries).
+- **The `minimal`, `standard` and `common` dialects**, generated from the upstream MAVLink XML by
+  [MavLink.Net.CodeGen](https://dev.azure.com/xdevapps/MavLink.Net/_git/CodeGenerator.Task), which can generate your own dialects too.
 
 ## Disposal
 
