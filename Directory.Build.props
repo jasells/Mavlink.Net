@@ -8,6 +8,7 @@
     <Authors>jasells, MavLink.Net contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://dev.azure.com/xdevapps/MavLink.Net/_git/MavLink.Net</RepositoryUrl>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
 
