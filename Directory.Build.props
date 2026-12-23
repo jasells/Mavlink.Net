@@ -28,5 +28,12 @@
          and CI packs with its own dotnet pack step. Locally, use `dotnet build` rather than `dotnet pack`. -->
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)nupkg\</PackageOutputPath>
+
+    <!-- MavLink.Net.CodeGen writes Generated/MavlinkBuildInfo.g.cs (input hashes, XmlHashes, PackageVersion)
+         in each dialect project's RootNamespace. Public, so consumers can read which XML and package version
+         a dialect assembly was built from. Each assembly has its own (MavLink.Net.MavlinkBuildInfo,
+         MavLink.Net.ArduPilot.MavlinkBuildInfo, ...): code importing two of those namespaces must use the
+         full name or an alias (CS0104). Ignored by projects without the CodeGen package. -->
+    <MavlinkBuildInfoPublic>true</MavlinkBuildInfoPublic>
   </PropertyGroup>
 </Project>

@@ -2,7 +2,7 @@
 //   Written by MavLink.Net.CodeGen. Do not edit: the build regenerates the dialect code
 //   and this file whenever inputs-hash no longer matches the inputs.
 // </auto-generated>
-// inputs-hash: ccc5bed0bd57e37831fe15c89fe99e680b24a6c6e287d00e5e6cd937deb47330
+// inputs-hash: 8ed2fb58370c0242bd730a849ad5dbd3dd2899e459d941688769e46e92365d72
 // output: ../../../tests/vectors/common.v2.json
 // output: ../../../tests/vectors/minimal.v2.json
 // output: ../../../tests/vectors/standard.v2.json
@@ -247,14 +247,35 @@
 // output: standard/StandardDialect.g.cs
 // output: standard/mavlink_autopilot_version_t.g.cs
 // output: standard/mavlink_global_position_int_t.g.cs
+#nullable enable
 
 namespace MavLink.Net;
 
 /// <summary>What the MAVLink dialect code in this assembly was generated from.</summary>
-internal static class MavlinkBuildInfo
+public static class MavlinkBuildInfo
 {
+    /// <summary>
+    /// The version of the package this assembly was built as: <c>[AssemblyMetadata("PackageVersion", ...)]</c>,
+    /// which MavLink.Net.CodeGen stamps from <c>$(PackageVersion)</c> at build time. Null when it isn't
+    /// stamped (<c>MavlinkStampPackageVersion=false</c>, or the SDK's <c>GenerateAssemblyInfo</c> off).
+    /// </summary>
+    public static string? PackageVersion { get; } = ReadPackageVersion();
+
+    private static string? ReadPackageVersion()
+    {
+        foreach (object attribute in typeof(MavlinkBuildInfo).Assembly.GetCustomAttributes(typeof(global::System.Reflection.AssemblyMetadataAttribute), false))
+        {
+            if (attribute is global::System.Reflection.AssemblyMetadataAttribute metadata && metadata.Key == "PackageVersion")
+            {
+                return metadata.Value;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Hash over every generation input: XML closures, generator files and options.</summary>
-    public const string InputsHash = "ccc5bed0bd57e37831fe15c89fe99e680b24a6c6e287d00e5e6cd937deb47330";
+    public const string InputsHash = "8ed2fb58370c0242bd730a849ad5dbd3dd2899e459d941688769e46e92365d72";
 
     /// <summary>Hash over the generator's own files.</summary>
     public const string GeneratorHash = "90170bf959f6f4bd6d1be9514792379ab4036289e2c73b7b9481b5db850d0bb8";

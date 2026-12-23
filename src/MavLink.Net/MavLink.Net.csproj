@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <!-- Local-build placeholders. CI stamps both from BuildInfo.txt via XDev.EasyVersion: PackageVersion
@@ -37,7 +37,7 @@
     generator and the bundled XML) changes; $(MavlinkIncludePath) is the package's bundled XML.
   -->
   <ItemGroup>
-    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha002">
+    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha005">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

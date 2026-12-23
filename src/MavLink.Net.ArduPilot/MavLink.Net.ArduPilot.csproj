@@ -50,7 +50,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha002">
+    <PackageReference Include="MavLink.Net.CodeGen" Version="0.0.2-alpha005">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
