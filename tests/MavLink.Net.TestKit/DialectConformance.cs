@@ -12,6 +12,8 @@ namespace MavLink.Net.TestKit;
 /// Registry- and reflection-driven, so any <see cref="IMavlinkDialect"/> -- the built-ins, an
 /// autopilot library's, a custom firmware's -- is covered without naming its messages. Use it from a
 /// test as <c>DialectConformance.Check(MyDialect.Instance).ShouldBeEmpty()</c>; every failure is listed.
+/// For one test result per message, use <see cref="CheckMessage(IMavlinkDialect, MavlinkMessageInfo)"/> with
+/// <see cref="DialectMessages.Rows"/>, plus <see cref="CheckCommands(IMavlinkDialect)"/>.
 /// </para>
 /// <para>
 /// What it proves is internal consistency: the struct, its metadata and the frame writer/reader agree.
@@ -39,6 +41,39 @@ public static class DialectConformance
         {
             CheckMessage(dialect, message, failures);
         }
+
+        failures.AddRange(CheckCommands(dialect));
+
+        return failures;
+    }
+
+    /// <summary>
+    /// Checks one message of <paramref name="dialect"/>. Registers the dialect in
+    /// <see cref="MavlinkRegistry"/> (keeping existing entries) so frames can be read back.
+    /// </summary>
+    /// <param name="dialect"> The dialect. </param>
+    /// <param name="message"> The message, one of the dialect's own. </param>
+    /// <returns> Every failure found; empty when the message conforms. </returns>
+    public static IReadOnlyList<string> CheckMessage(IMavlinkDialect dialect, MavlinkMessageInfo message)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        MavlinkRegistry.RegisterDialect(dialect, MavlinkConflictPolicy.KeepExisting);
+
+        var failures = new List<string>();
+        CheckMessage(dialect, message, failures);
+
+        return failures;
+    }
+
+    /// <summary>Checks the command list of <paramref name="dialect"/>.</summary>
+    /// <param name="dialect"> The dialect. </param>
+    /// <returns> Every failure found; empty when the commands conform. </returns>
+    public static IReadOnlyList<string> CheckCommands(IMavlinkDialect dialect)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        var failures = new List<string>();
 
         foreach (var command in dialect.Commands)
         {

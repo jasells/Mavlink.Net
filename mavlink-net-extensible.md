@@ -483,6 +483,10 @@ The task:
     - **`GoldenVectors`** loads a file. For each vector it decodes the frame (header plus fields compared by offset), then re-encodes the vector's fields and compares the frame byte for byte. `CheckXmlHash` compares the file's hash with the dialect assembly's `MavlinkBuildInfo.XmlHashes`.
     - **`GoldenVectorTests`** in each project: core (minimal/standard/common), PX4 (development), ArduPilot (6) each run conformance, vectors (with count = 4 × messages) and the XML hash. Core adds tamper tests proving the checks catch a corrupted frame, a changed field (both decode and encode), and stale vectors.
     - **Result: every one of the 1,364 vectors matched pymavlink in both directions on the first run**, and all 10 dialects conform. Core 292, PX4 45, ArduPilot 48, CodeGen 22. The vector headers say `pymavlink … (with uncommitted changes)` until the fork is committed; regenerating afterwards changes only that header field.
+    - **Follow-up (2026-12-23): one test result per message.** `GoldenVectorTests` reported one result per dialect, so a pass didn't say which messages were tested. `Conforms` and `MatchesPymavlink` are now theories with a row per message (`DialectMessages.Rows` in the TestKit), named like `Conforms [common: ATTITUDE (30)]`.
+      - The TestKit gains `DialectConformance.CheckMessage`/`CheckCommands` and `GoldenVectors.CheckMessage`; the whole-dialect `Check` methods remain. Vector files are parsed once per process.
+      - Command, vector-count and XML-hash checks stay one result per dialect.
+      - **Result:** these classes go from 33 results to 715, for about 0.2 s more in total. Core 797, PX4 88, ArduPilot 255, all passing.
 
 | Project | Contents |
 |---|---|

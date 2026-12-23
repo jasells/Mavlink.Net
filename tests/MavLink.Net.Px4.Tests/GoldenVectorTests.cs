@@ -10,17 +10,37 @@ public sealed class GoldenVectorTests
 {
     private static IMavlinkDialect Dialect => Development.DevelopmentDialect.Instance;
 
-    [Fact]
-    public void Conforms() => DialectConformance.Check(Dialect).ShouldBeEmpty();
+    public static IEnumerable<TheoryDataRow<string, string>> Messages => DialectMessages.Rows(Dialect);
 
-    [Fact]
-    public void MatchesPymavlink()
+    // ---- one result per message ----------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(Messages))]
+    public void Conforms(string dialect, string message)
+    {
+        dialect.ShouldBe(Dialect.Name);
+        DialectConformance.CheckMessage(Dialect, DialectMessages.Find(Dialect, message)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Messages))]
+    public void MatchesPymavlink(string dialect, string message)
     {
         MavlinkRegistry.RegisterDialect(Dialect);
-        var vectors = GoldenVectors.Load("development");
 
-        vectors.Vectors.Count.ShouldBe(Dialect.Messages.Count * 4, "four cases per message");
-        GoldenVectors.Check(vectors).ShouldBeEmpty();
+        GoldenVectors.CheckMessage(GoldenVectors.Load(dialect), DialectMessages.Find(Dialect, message)).ShouldBeEmpty();
+    }
+
+    // ---- the dialect as a whole ----------------------------------------------------------------------
+
+    [Fact]
+    public void CommandsConform() => DialectConformance.CheckCommands(Dialect).ShouldBeEmpty();
+
+    [Fact]
+    public void VectorsCoverEveryMessage()
+    {
+        Dialect.Messages.ShouldNotBeEmpty();
+        GoldenVectors.Load("development").Vectors.Count.ShouldBe(Dialect.Messages.Count * 4, "four cases per message");
     }
 
     [Fact]

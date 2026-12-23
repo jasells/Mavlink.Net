@@ -21,19 +21,35 @@ public sealed class GoldenVectorTests
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
+    public static IEnumerable<TheoryDataRow<string, string>> Messages => DialectMessages.Rows(Dialects.Select(d => Dialect(d.Data)));
+
+    // ---- one result per message ----------------------------------------------------------------------
+
     [Theory]
-    [MemberData(nameof(Dialects))]
-    public void Conforms(string dialect)
-        => DialectConformance.Check(Dialect(dialect)).ShouldBeEmpty();
+    [MemberData(nameof(Messages))]
+    public void Conforms(string dialect, string message)
+        => DialectConformance.CheckMessage(Dialect(dialect), DialectMessages.Find(Dialect(dialect), message)).ShouldBeEmpty();
+
+    [Theory]
+    [MemberData(nameof(Messages))]
+    public void MatchesPymavlink(string dialect, string message)
+        => GoldenVectors.CheckMessage(GoldenVectors.Load(dialect), DialectMessages.Find(Dialect(dialect), message)).ShouldBeEmpty();
+
+    // ---- each dialect as a whole ---------------------------------------------------------------------
 
     [Theory]
     [MemberData(nameof(Dialects))]
-    public void MatchesPymavlink(string dialect)
+    public void CommandsConform(string dialect)
+        => DialectConformance.CheckCommands(Dialect(dialect)).ShouldBeEmpty();
+
+    [Theory]
+    [MemberData(nameof(Dialects))]
+    public void VectorsCoverEveryMessage(string dialect)
     {
-        var vectors = GoldenVectors.Load(dialect);
+        var messages = Dialect(dialect).Messages;
 
-        vectors.Vectors.Count.ShouldBe(Dialect(dialect).Messages.Count * 4, "four cases per message");
-        GoldenVectors.Check(vectors).ShouldBeEmpty();
+        messages.ShouldNotBeEmpty();
+        GoldenVectors.Load(dialect).Vectors.Count.ShouldBe(messages.Count * 4, "four cases per message");
     }
 
     [Theory]

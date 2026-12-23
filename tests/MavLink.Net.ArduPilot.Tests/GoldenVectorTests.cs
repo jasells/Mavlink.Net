@@ -13,20 +13,39 @@ public sealed class GoldenVectorTests
 
     private static IMavlinkDialect Dialect(string name) => ArduPilotController.Dialects.Single(d => d.Name == name);
 
-    [Theory]
-    [MemberData(nameof(Dialects))]
-    public void Conforms(string dialect)
-        => DialectConformance.Check(Dialect(dialect)).ShouldBeEmpty();
+    public static IEnumerable<TheoryDataRow<string, string>> Messages => DialectMessages.Rows(Dialects.Select(d => Dialect(d.Data)));
+
+    // ---- one result per message ----------------------------------------------------------------------
 
     [Theory]
-    [MemberData(nameof(Dialects))]
-    public void MatchesPymavlink(string dialect)
+    [MemberData(nameof(Messages))]
+    public void Conforms(string dialect, string message)
+        => DialectConformance.CheckMessage(Dialect(dialect), DialectMessages.Find(Dialect(dialect), message)).ShouldBeEmpty();
+
+    [Theory]
+    [MemberData(nameof(Messages))]
+    public void MatchesPymavlink(string dialect, string message)
     {
         ArduPilotController.RegisterDialects();
-        var vectors = GoldenVectors.Load(dialect);
 
-        vectors.Vectors.Count.ShouldBe(Dialect(dialect).Messages.Count * 4, "four cases per message");
-        GoldenVectors.Check(vectors).ShouldBeEmpty();
+        GoldenVectors.CheckMessage(GoldenVectors.Load(dialect), DialectMessages.Find(Dialect(dialect), message)).ShouldBeEmpty();
+    }
+
+    // ---- each dialect as a whole ---------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(Dialects))]
+    public void CommandsConform(string dialect)
+        => DialectConformance.CheckCommands(Dialect(dialect)).ShouldBeEmpty();
+
+    [Theory]
+    [MemberData(nameof(Dialects))]
+    public void VectorsCoverEveryMessage(string dialect)
+    {
+        var messages = Dialect(dialect).Messages;
+
+        messages.ShouldNotBeEmpty();
+        GoldenVectors.Load(dialect).Vectors.Count.ShouldBe(messages.Count * 4, "four cases per message");
     }
 
     [Theory]

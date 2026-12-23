@@ -45,13 +45,20 @@ public sealed record Vector(string Name, uint Id, string Case, byte Sys, byte Co
 /// </remarks>
 public static class GoldenVectors
 {
+    private static readonly string[] Cases = ["zeros", "max", "random", "trailing"];
+
+    // Per-message tests load the same file once per message; parse it once.
+    private static readonly ConcurrentDictionary<string, VectorFile> Cache = new(StringComparer.Ordinal);
+
     /// <summary>Gets the repo's <c>tests/vectors</c> folder.</summary>
     public static string Directory { get; } = Path.Combine(FindRepoRoot(), "tests", "vectors");
 
-    /// <summary>Loads <c>tests/vectors/&lt;dialect&gt;.v2.json</c>.</summary>
+    /// <summary>Loads <c>tests/vectors/&lt;dialect&gt;.v2.json</c>, parsing each file once per process.</summary>
     /// <param name="dialect"> The dialect (XML base name), e.g. <c>common</c>. </param>
     /// <returns> The vectors. </returns>
-    public static VectorFile Load(string dialect)
+    public static VectorFile Load(string dialect) => Cache.GetOrAdd(dialect, Parse);
+
+    private static VectorFile Parse(string dialect)
     {
         using var stream = File.OpenRead(Path.Combine(Directory, $"{dialect}.v2.json"));
         using var document = JsonDocument.Parse(stream);
@@ -98,6 +105,30 @@ public static class GoldenVectors
                 failures.Add($"{vector}: {ex.GetType().Name}: {ex.InnerException?.Message ?? ex.Message}");
             }
         }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// Checks one message's vectors: that <paramref name="file"/> has exactly the four cases for it, and that
+    /// each matches the generated code. The dialect must be registered, as for <see cref="Check"/>.
+    /// </summary>
+    /// <param name="file"> The vectors of the message's dialect. </param>
+    /// <param name="message"> The message. </param>
+    /// <returns> Every failure found; empty when everything matches. </returns>
+    public static IReadOnlyList<string> CheckMessage(VectorFile file, MavlinkMessageInfo message)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        var vectors = file.Vectors.Where(v => v.Id == message.MsgId).ToList();
+        var failures = new List<string>();
+
+        if (!vectors.Select(v => v.Case).Order(StringComparer.Ordinal).SequenceEqual(Cases.Order(StringComparer.Ordinal)))
+        {
+            failures.Add($"{message.Name} ({message.MsgId}): vector cases [{string.Join(", ", vectors.Select(v => v.Case))}], expected [{string.Join(", ", Cases)}]");
+        }
+
+        failures.AddRange(Check(file with { Vectors = vectors }));
 
         return failures;
     }
